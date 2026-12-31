@@ -1,0 +1,4626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cinderwood</title>
+  <style>
+    :root {
+      --bg-dark: #09110c;
+      --panel-bg: rgba(11, 22, 15, 0.82);
+      --panel-border: rgba(154, 214, 134, 0.24);
+      --accent: #8ee06d;
+      --accent-warm: #f5b942;
+      --danger: #f05a4f;
+      --text: #eef6ea;
+      --muted: #9eb498;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg-dark);
+      color: var(--text);
+      font-family: "Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: crosshair;
+    }
+
+    /* Compact top HUD: 3 bars + round stats only */
+    .top-hud {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 14px 20px;
+      max-width: calc(100vw - 20px);
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(8px);
+      border-radius: 12px;
+      padding: 8px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .bars-row {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .bar-block {
+      min-width: 82px;
+    }
+
+    .bar-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .bar-wrap {
+      width: 92px;
+      height: 7px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      transition: width 0.08s linear, background 0.2s ease;
+    }
+
+    .stats-row {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .stat-item {
+      text-align: center;
+    }
+
+    .stat-label {
+      color: var(--muted);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .stat-value {
+      font-weight: 700;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+    }
+
+    /* Touch controls (shown only when Mobile Support is ON) */
+    .touch-controls {
+      position: fixed;
+      inset: 0;
+      z-index: 12;
+      pointer-events: none;
+      display: none;
+    }
+
+    .touch-controls.active {
+      display: block;
+    }
+
+    .joy-zone {
+      position: fixed;
+      left: 22px;
+      bottom: 22px;
+      width: 118px;
+      height: 118px;
+      border-radius: 50%;
+      background: rgba(11, 22, 15, 0.65);
+      border: 1px solid rgba(154, 214, 134, 0.3);
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .joy-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 46px;
+      height: 46px;
+      margin-left: -23px;
+      margin-top: -23px;
+      border-radius: 50%;
+      background: rgba(142, 224, 109, 0.75);
+      border: 2px solid #eef6ea;
+      pointer-events: none;
+    }
+
+    .touch-actions {
+      position: fixed;
+      right: 22px;
+      bottom: 24px;
+      display: flex;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .touch-btn {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: 1px solid rgba(154, 214, 134, 0.35);
+      background: rgba(11, 22, 15, 0.78);
+      color: var(--text);
+      font-weight: 800;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    /* Overlays */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      background: radial-gradient(circle at center, rgba(10, 22, 14, 0.55), rgba(4, 9, 6, 0.86));
+      backdrop-filter: blur(6px);
+      z-index: 20;
+      transition: opacity 0.2s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .card {
+      width: min(900px, calc(100vw - 16px));
+      flex-shrink: 0;
+      transform-origin: center center;
+      background: rgba(13, 26, 18, 0.95);
+      border: 1px solid var(--panel-border);
+      border-radius: 20px;
+      padding: 20px 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    .card-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(142, 224, 109, 0.12);
+      border: 1px solid rgba(142, 224, 109, 0.28);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .mobile-toggle-btn {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(154, 214, 134, 0.35);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .mobile-toggle-btn.on {
+      background: rgba(82, 199, 242, 0.18);
+      border-color: rgba(82, 199, 242, 0.6);
+      color: #8ee3ff;
+    }
+
+    h1 {
+      font-size: 24px;
+      line-height: 1.15;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+      margin-bottom: 12px;
+    }
+
+    .controls-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px 16px;
+    }
+
+    .controls-box kbd {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--text);
+    }
+
+    .legend {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .legend-item {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 9px 11px;
+      font-size: 12px;
+    }
+
+    .legend-item .name {
+      font-weight: 700;
+      margin-bottom: 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .legend-item p {
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.35;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 11px 16px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #8ee06d, #56b949);
+      color: #071209;
+      font-weight: 800;
+      font-size: 14px;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .btn:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+
+    .gameover-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 12px 0 16px;
+    }
+
+    .go-box {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+    }
+
+    @media (max-width: 640px) {
+      .legend {
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      .card { padding: 12px 14px; }
+      h1 { font-size: 20px; }
+      .subtitle { font-size: 12px; margin-bottom: 8px; }
+      .controls-box { padding: 8px 10px; margin-bottom: 8px; font-size: 11px; gap: 5px 10px; }
+      .legend-item { padding: 7px 8px; }
+      .top-hud { width: calc(100vw - 16px); gap: 6px 12px; padding: 6px 8px; }
+      .stats-row { gap: 10px; }
+      .stat-value { font-size: 12px; }
+      .bar-wrap {
+        width: 72px;
+      }
+    }
+    #zoneVal, #packVal { white-space: nowrap; min-width: 74px; }
+    .overlay { overflow: hidden; }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Minimal Top HUD: 3 bars + round stats -->
+  <div class="top-hud">
+    <div class="bars-row">
+      <div class="bar-block">
+        <div class="bar-head"><span>HP</span><span id="hpText">100</span></div>
+        <div class="bar-wrap"><div id="hpBar" class="bar-fill" style="background: #8ee06d;"></div></div>
+      </div>
+      <div class="bar-block">
+        <div class="bar-head"><span>Stamina</span><span id="stamText">100</span></div>
+        <div class="bar-wrap"><div id="staminaBar" class="bar-fill" style="background: #52c7f2;"></div></div>
+      </div>
+      <div class="bar-block">
+        <div class="bar-head"><span>Strike</span><span id="strikeText">RDY</span></div>
+        <div class="bar-wrap"><div id="strikeBar" class="bar-fill" style="background: #f5b942;"></div></div>
+      </div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-item">
+        <div class="stat-label">Time</div>
+        <div id="timeVal" class="stat-value">0.0s</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Best</div>
+        <div id="bestVal" class="stat-value">0.0s</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Food</div>
+        <div id="foodVal" class="stat-value">0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Knocks</div>
+        <div id="deflectVal" class="stat-value">0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Territory</div>
+        <div id="zoneVal" class="stat-value">Neutral</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Nearest</div>
+        <div id="packVal" class="stat-value">Calm</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Optional Touch Controls when Mobile Support is ON -->
+  <div id="touchControls" class="touch-controls">
+    <div id="joyZone" class="joy-zone">
+      <div id="joyKnob" class="joy-knob"></div>
+    </div>
+    <div class="touch-actions">
+      <button id="touchDashBtn" class="touch-btn" type="button">DASH</button>
+      <button id="touchStrikeBtn" class="touch-btn strike-btn" type="button">STRIKE</button>
+    </div>
+  </div>
+
+  <!-- Start Overlay -->
+  <div id="startOverlay" class="overlay">
+    <div class="card">
+      <div class="card-top">
+        <div class="badge">Cinderwood • Ferns &amp; Giants</div>
+        <button id="mobileToggleBtn" class="mobile-toggle-btn" type="button">Mobile Support: OFF</button>
+      </div>
+      <h1>Ferns &amp; Giants</h1>
+      <p class="subtitle">
+        Small theropod vs. colossal dinosaurs and a clever raptor pack. Dinos roam, squabble with each other, and fight hardest on home turf. Knock back attackers and hide in tall ferns.
+      </p>
+
+      <div class="controls-box">
+        <div><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</div>
+        <div><kbd>Shift</kbd> / <kbd>Space</kbd> Dash</div>
+        <div><kbd>E</kbd> / <kbd>J</kbd> / <kbd>Click</kbd> Knock Strike</div>
+        <div><kbd>Esc</kbd> Pause &nbsp;|&nbsp; Controller supported</div>
+        <div><strong>Ferns:</strong> Hide &nbsp;|&nbsp; <strong>Berries/Bugs:</strong> Heal + Stamina &nbsp;|&nbsp; <strong>Turf:</strong> Unmarked, watch the HUD</div>
+      </div>
+
+      <div class="legend">
+        <div class="legend-item">
+          <div class="name"><span class="dot" style="background:#e0564b;"></span>T. rex</div>
+          <p>Stalks &amp; lunges; tires after bursts.</p>
+        </div>
+        <div class="legend-item">
+          <div class="name"><span class="dot" style="background:#f5b942;"></span>Triceratops</div>
+          <p>Charges hard; knocking stops its charge.</p>
+        </div>
+        <div class="legend-item">
+          <div class="name"><span class="dot" style="background:#68b5e8;"></span>Brachiosaurus</div>
+          <p>Heavy mass &amp; high stamina; big steps.</p>
+        </div>
+        <div class="legend-item">
+          <div class="name"><span class="dot" style="background:#b98ae8;"></span>Raptors ×3</div>
+          <p>Smart pack. Red arcs warn of close sweeps; a crouch signals a pounce.</p>
+        </div>
+        <div class="legend-item">
+          <div class="name"><span class="dot" style="background:#eadbb6;"></span>Spinosaurus</div>
+          <p>Huge and slow. Snaps and swipes hard. Everyone fears it.</p>
+        </div>
+      </div>
+
+      <button id="startBtn" class="btn">Enter the Forest</button>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div id="gameOverOverlay" class="overlay hidden">
+    <div class="card">
+      <div class="badge" style="color: var(--danger); background: rgba(240,90,79,0.14); border-color: rgba(240,90,79,0.3);">
+        Round Over
+      </div>
+      <h1 id="deathTitle">Caught in the Undergrowth</h1>
+      <p id="deathReason" class="subtitle"></p>
+      <div class="gameover-stats">
+        <div class="go-box">
+          <div class="stat-label">Time Survived</div>
+          <div id="goTime" class="stat-value">0.0s</div>
+        </div>
+        <div class="go-box">
+          <div class="stat-label">Best Time</div>
+          <div id="goBest" class="stat-value">0.0s</div>
+        </div>
+        <div class="go-box">
+          <div class="stat-label">Knocks / Food</div>
+          <div id="goCombo" class="stat-value">0 / 0</div>
+        </div>
+      </div>
+      <button id="restartBtn" class="btn">Survive Again</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+
+      const hpBar = document.getElementById("hpBar");
+      const staminaBar = document.getElementById("staminaBar");
+      const strikeBar = document.getElementById("strikeBar");
+      const hpText = document.getElementById("hpText");
+      const stamText = document.getElementById("stamText");
+      const strikeText = document.getElementById("strikeText");
+      const timeVal = document.getElementById("timeVal");
+      const bestVal = document.getElementById("bestVal");
+      const foodVal = document.getElementById("foodVal");
+      const deflectVal = document.getElementById("deflectVal");
+      const zoneVal = document.getElementById("zoneVal");
+      const packVal = document.getElementById("packVal");
+
+      const mobileToggleBtn = document.getElementById("mobileToggleBtn");
+      const touchControls = document.getElementById("touchControls");
+      const joyZone = document.getElementById("joyZone");
+      const joyKnob = document.getElementById("joyKnob");
+      const touchDashBtn = document.getElementById("touchDashBtn");
+      const touchStrikeBtn = document.getElementById("touchStrikeBtn");
+
+      const startOverlay = document.getElementById("startOverlay");
+      const gameOverOverlay = document.getElementById("gameOverOverlay");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+      const deathTitle = document.getElementById("deathTitle");
+      const deathReason = document.getElementById("deathReason");
+      const goTime = document.getElementById("goTime");
+      const goBest = document.getElementById("goBest");
+      const goCombo = document.getElementById("goCombo");
+
+      const WORLD_W = 4800;
+      const WORLD_H = 3600;
+
+      let width = (canvas.width = window.innerWidth);
+      let height = (canvas.height = window.innerHeight);
+
+      window.addEventListener("resize", () => {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+      });
+
+      // Mobile Support toggle ("Mobile Support: OFF" by default)
+      let mobileSupport = false;
+      let joyActive = false;
+      let joyPointerId = null;
+      let joyVecX = 0;
+      let joyVecY = 0;
+
+      function setMobileSupport(enabled) {
+        mobileSupport = enabled;
+        mobileToggleBtn.textContent = `Mobile Support: ${mobileSupport ? "ON" : "OFF"}`;
+        mobileToggleBtn.classList.toggle("on", mobileSupport);
+        updateTouchControlsVisibility();
+        if (!mobileSupport) {
+          joyActive = false;
+          joyPointerId = null;
+          joyVecX = 0;
+          joyVecY = 0;
+          joyKnob.style.transform = "translate(0px, 0px)";
+        }
+      }
+
+      function updateTouchControlsVisibility() {
+        touchControls.classList.toggle("active", mobileSupport && gameState === "playing");
+      }
+
+      mobileToggleBtn.addEventListener("click", () => {
+        setMobileSupport(!mobileSupport);
+      });
+
+      joyZone.addEventListener("pointerdown", (e) => {
+        if (!mobileSupport) return;
+        joyActive = true;
+        joyPointerId = e.pointerId;
+        joyZone.setPointerCapture(e.pointerId);
+        updateJoystick(e);
+      });
+
+      joyZone.addEventListener("pointermove", (e) => {
+        if (!joyActive || e.pointerId !== joyPointerId) return;
+        updateJoystick(e);
+      });
+
+      function releaseJoystick(e) {
+        if (e && e.pointerId !== joyPointerId) return;
+        joyActive = false;
+        joyPointerId = null;
+        joyVecX = 0;
+        joyVecY = 0;
+        joyKnob.style.transform = "translate(0px, 0px)";
+      }
+
+      joyZone.addEventListener("pointerup", releaseJoystick);
+      joyZone.addEventListener("pointercancel", releaseJoystick);
+
+      function updateJoystick(e) {
+        const rect = joyZone.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const maxR = rect.width * 0.36;
+        let dx = e.clientX - cx;
+        let dy = e.clientY - cy;
+        const len = Math.hypot(dx, dy);
+        if (len > maxR && len > 0) {
+          dx = (dx / len) * maxR;
+          dy = (dy / len) * maxR;
+        }
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        joyVecX = maxR > 0 ? dx / maxR : 0;
+        joyVecY = maxR > 0 ? dy / maxR : 0;
+      }
+
+      touchDashBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if (gameState === "playing") tryDash();
+      });
+
+      touchStrikeBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if (gameState === "playing") tryKnockStrike(player.facing);
+      });
+
+      const keys = new Set();
+      window.addEventListener("keydown", (e) => {
+        keys.add(e.code);
+        if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (gameState === "playing") {
+          if (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.code === "Space") {
+            tryDash();
+          }
+          if (e.code === "KeyE" || e.code === "KeyJ") {
+            tryKnockStrike();
+          }
+        }
+      });
+      window.addEventListener("keyup", (e) => keys.delete(e.code));
+
+      canvas.addEventListener("mousedown", (e) => {
+        if (e.button === 0 && gameState === "playing") {
+          const worldMouseX = e.clientX + camX;
+          const worldMouseY = e.clientY + camY;
+          tryKnockStrike(Math.atan2(worldMouseY - player.y, worldMouseX - player.x));
+        }
+      });
+
+      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
+      const angleDiff = (a, b) => {
+        let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (d < -Math.PI) d += Math.PI * 2;
+        return d;
+      };
+
+      function lineIntersectsCircle(x1, y1, x2, y2, cx, cy, r) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq === 0) return dist(x1, y1, cx, cy) <= r;
+        let t = ((cx - x1) * dx + (cy - y1) * dy) / lenSq;
+        t = clamp(t, 0, 1);
+        const px = x1 + t * dx;
+        const py = y1 + t * dy;
+        return dist(px, py, cx, cy) <= r;
+      }
+
+      function hash2D(x, y) {
+        const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+        return s - Math.floor(s);
+      }
+
+      let trunks = [];
+      let boulders = [];
+      let fernPatches = [];
+      let foods = [];
+      let particles = [];
+      let ripples = [];
+      let shockwaves = [];
+      let dinos = [];
+
+      const player = {
+        x: WORLD_W * 0.5,
+        y: WORLD_H * 0.5,
+        vx: 0,
+        vy: 0,
+        facing: 0,
+        radius: 13,
+        hp: 100,
+        maxHp: 100,
+        stamina: 100,
+        maxStamina: 100,
+        dashTimer: 0,
+        dashCooldown: 0,
+        strikeTimer: 0,
+        strikeCooldown: 0,
+        strikeMaxCooldown: 1.50,
+        strikeAngle: 0,
+        invulnTimer: 0,
+        walkCycle: 0,
+        hidden: false,
+        foodCount: 0,
+        deflectCount: 0,
+        alive: true
+      };
+
+      let gameState = "menu";
+      let padX = 0;
+      let padY = 0;
+      let elapsed = 0;
+      let bestTime = Number(localStorage.getItem("ferns_giants_best") || 0);
+      bestVal.textContent = `${bestTime.toFixed(1)}s`;
+
+      let screenShake = 0;
+      let camX = 0;
+      let camY = 0;
+
+      function buildForestWorld() {
+        trunks = [];
+        boulders = [];
+        fernPatches = [];
+        foods = [];
+        particles = [];
+        ripples = [];
+        shockwaves = [];
+
+        // Seeded scatter: same forest every round, spread over the bigger map.
+        const seed = Math.random() * 500;
+        const rand = (i, k) => hash2D(i * 1.37 + k + seed, k * 2.91 + i * 0.113);
+        const cx = WORLD_W * 0.5;
+        const cy = WORLD_H * 0.5;
+        const scatter = (count, k, margin, accept, add) => {
+          let made = 0;
+          for (let i = 0; i < count * 12 && made < count; i++) {
+            const x = margin + rand(i, k) * (WORLD_W - margin * 2);
+            const y = margin + rand(i, k + 7) * (WORLD_H - margin * 2);
+            if (!accept(x, y)) continue;
+            add(x, y, made++);
+          }
+        };
+
+        scatter(92, 3, 180,
+          (x, y) => dist(x, y, cx, cy) > 240 && !trunks.some(t => dist(x, y, t.x, t.y) < 230),
+          (x, y, i) => {
+            const r = 34 + (i % 4) * 11;
+            trunks.push({ x, y, r, canopyR: r * 3.4, hue: 105 + (i % 5) * 8 });
+          });
+
+        scatter(62, 29, 220,
+          (x, y) => dist(x, y, cx, cy) > 200 &&
+            !trunks.some(t => dist(x, y, t.x, t.y) < t.r + 90) &&
+            !boulders.some(b => dist(x, y, b.x, b.y) < 160),
+          (x, y, i) => boulders.push({ x, y, r: 22 + (i % 3) * 8, rot: (i * 0.7) % (Math.PI * 2) }));
+
+        scatter(88, 53, 160,
+          (x, y) => !fernPatches.some(f => dist(x, y, f.x, f.y) < 190),
+          (x, y, i) => fernPatches.push({ x, y, r: 56 + (i % 3) * 16, blades: 11 + (i % 5) }));
+
+        for (let i = 0; i < 76; i++) {
+          spawnFood(i < 48 ? "berry" : "bug");
+        }
+      }
+
+      function spawnFood(type) {
+        for (let attempt = 0; attempt < 25; attempt++) {
+          const x = 120 + Math.random() * (WORLD_W - 240);
+          const y = 120 + Math.random() * (WORLD_H - 240);
+          const blocked =
+            trunks.some(t => dist(x, y, t.x, t.y) < t.r + 18) ||
+            boulders.some(b => dist(x, y, b.x, b.y) < b.r + 18);
+          if (!blocked) {
+            const kind = type || (Math.random() < 0.65 ? "berry" : "bug");
+            foods.push({
+              x,
+              y,
+              type: kind,
+              phase: Math.random() * Math.PI * 2,
+              heal: kind === "bug" ? 16 : 12,
+              stamina: kind === "bug" ? 24 : 18
+            });
+            return;
+          }
+        }
+      }
+
+      function createDino(species, id, x, y) {
+        if (species === "spinosaurus") {
+          return {
+            id, species, name: "Spinosaurus", x, y, vx: 0, vy: 0,
+            facing: Math.random() * Math.PI * 2,
+            radius: 46, mass: 1.9,
+            baseSpeed: 70, chaseSpeed: 188,
+            stamina: 170, maxStamina: 170, exhausted: false, attacked: 4,
+            visionRange: 540, visionFov: Math.PI * 0.62, hearingRange: 420,
+            state: "patrol", stateTimer: 2, targetX: x, targetY: y,
+            lastKnownX: null, lastKnownY: null, suspicion: 0,
+            windupTime: 0, lungeTimer: 0, cooldownTimer: 0, aim: 0, fern: null,
+            stride: Math.random() * 10, tailPhase: Math.random() * 10
+          };
+        }
+        if (species === "raptor") {
+          return {
+            id,
+            species: "raptor",
+            name: "a Velociraptor pack",
+            x, y, vx: 0, vy: 0,
+            facing: Math.random() * Math.PI * 2,
+            radius: 18,
+            mass: 0.62,
+            baseSpeed: 118,
+            chaseSpeed: 278,
+            stamina: 100,
+            maxStamina: 100,
+            exhausted: false,
+            attacked: 4,
+            visionRange: 600,
+            visionFov: Math.PI * 0.8,
+            hearingRange: 520,
+            state: "roam",
+            stateTimer: Math.random() * 2,
+            targetX: x, targetY: y,
+            suspicion: 0,
+            windupTime: 0,
+            lungeTimer: 0,
+            cooldownTimer: 0,
+            dodgeCooldown: 0,
+            pounceLandTimer: 0,
+            emoteTimer: 0,
+            emote: "",
+            screechTimer: 0,
+            answerTimer: 0,
+            buddy: null,
+            stride: Math.random() * 10,
+            tailPhase: Math.random() * 10
+          };
+        }
+
+        if (species === "rex") {
+          return {
+            id,
+            species: "rex",
+            name: "Tyrannosaurus rex",
+            x,
+            y,
+            vx: 0,
+            vy: 0,
+            facing: Math.random() * Math.PI * 2,
+            radius: 36,
+            mass: 1.0,
+            baseSpeed: 132,
+            chaseSpeed: 308,
+            stamina: 100,
+            maxStamina: 100,
+            exhausted: false,
+            attacked: 4,
+            visionRange: 540,
+            visionFov: Math.PI * 0.52,
+            hearingRange: 340,
+            state: "patrol",
+            stateTimer: 1.5 + Math.random() * 2,
+            targetX: x,
+            targetY: y,
+            lastKnownX: null,
+            lastKnownY: null,
+            suspicion: 0,
+            windupTime: 0,
+            lungeTimer: 0,
+            cooldownTimer: 0,
+            stride: Math.random() * 10,
+            tailPhase: Math.random() * 10
+          };
+        }
+
+        if (species === "triceratops") {
+          return {
+            id,
+            species: "triceratops",
+            name: "Triceratops",
+            x,
+            y,
+            vx: 0,
+            vy: 0,
+            facing: Math.random() * Math.PI * 2,
+            radius: 38,
+            mass: 1.25,
+            baseSpeed: 108,
+            chaseSpeed: 238,
+            stamina: 110,
+            maxStamina: 110,
+            exhausted: false,
+            attacked: 4,
+            visionRange: 430,
+            visionFov: Math.PI * 0.68,
+            hearingRange: 270,
+            state: "forage",
+            stateTimer: 2 + Math.random() * 2,
+            targetX: x,
+            targetY: y,
+            lastKnownX: null,
+            lastKnownY: null,
+            suspicion: 0,
+            windupTime: 0,
+            chargeTimer: 0,
+            chargeDirX: 0,
+            chargeDirY: 0,
+            cooldownTimer: 0,
+            stride: Math.random() * 10,
+            tailPhase: Math.random() * 10
+          };
+        }
+
+        return {
+          id,
+          species: "brachiosaurus",
+          name: "Brachiosaurus",
+          x,
+          y,
+          vx: 0,
+          vy: 0,
+          facing: Math.random() * Math.PI * 2,
+          radius: 48,
+          mass: 2.1,
+          baseSpeed: 74,
+          chaseSpeed: 112,
+          stamina: 160,
+          maxStamina: 160,
+          exhausted: false,
+          attacked: 4,
+          visionRange: 660,
+          visionFov: Math.PI * 0.85,
+          hearingRange: 420,
+          state: "wander",
+          stateTimer: 2 + Math.random() * 3,
+          targetX: x,
+          targetY: y,
+          suspicion: 0,
+          stompCooldown: 0,
+          stride: Math.random() * 10,
+          tailPhase: Math.random() * 10
+        };
+      }
+
+      // ---------- Territories ----------
+      const SPECIES_RGB = {
+        rex: "224, 86, 75",
+        triceratops: "245, 185, 66",
+        brachiosaurus: "104, 181, 232",
+        spinosaurus: "234, 219, 182",
+        raptor: "185, 138, 232"
+      };
+      const SPECIES_LABEL = { rex: "T. rex", triceratops: "Trike", brachiosaurus: "Brachio", raptor: "Raptors", spinosaurus: "Spino" };
+      const SHOW_TURF = false; // set to true to see the hidden territory shapes
+      let territories = [];
+      let scentMarks = [];
+      let callouts = [];
+      let pack = null;
+
+      // Hook for your own audio. Names: "screech", "answer", "hiss", "roar", "bite", "dodge".
+      function playSound(name, x, y) {}
+
+      // Lumpy outline: the radius changes with the direction from the centre.
+      const newShape = () => [0, 0, 0].map(() => Math.random() * Math.PI * 2);
+      const edgeRadius = (home, a) => home.r * (1 +
+        0.17 * Math.sin(2 * a + home.shape[0]) +
+        0.11 * Math.sin(3 * a + home.shape[1]) +
+        0.07 * Math.sin(5 * a + home.shape[2]));
+      const inTerritory = (home, x, y, scale = 1) =>
+        dist(x, y, home.x, home.y) < edgeRadius(home, Math.atan2(y - home.y, x - home.x)) * scale;
+
+      // A random spot as far as possible from other turf and the player's start.
+      function openSpot(r, others) {
+        let best = null;
+        let bestScore = -Infinity;
+        for (let i = 0; i < 90; i++) {
+          const x = 450 + Math.random() * (WORLD_W - 900);
+          const y = 450 + Math.random() * (WORLD_H - 900);
+          let score = dist(x, y, WORLD_W * 0.5, WORLD_H * 0.5) - r - 200;
+          for (const o of others) score = Math.min(score, dist(x, y, o.x, o.y) - (r + o.r) * 0.85);
+          score += Math.random() * 120;
+          if (score > bestScore) { bestScore = score; best = { x, y }; }
+        }
+        return best;
+      }
+
+      function claimTurf(d, text) {
+        for (const m of sideOf(d)) m.claimCooldown = 90;
+        addCallout(d.x, d.y - d.radius - 48, text, SPECIES_RGB[d.species], 3);
+        playSound(`${d.species}_claim`, d.x, d.y);
+      }
+
+      function addCallout(x, y, text, rgb, rings) {
+        callouts.push({ x, y, text, rgb, rings, life: 1.1, maxLife: 1.1 });
+      }
+
+      function initSocial(d) {
+        d.noiseCooldown = 0;
+        d.idleNoise = 2 + Math.random() * 8;
+        d.lastState = d.state;
+        d.fightCooldown = 8 + Math.random() * 10;
+        d.tripTimer = 3 + Math.random() * 20;
+        d.nerveCooldown = 0;
+        d.trip = null;
+        d.foe = null;
+        d.claimCooldown = 30;
+        d.markTimer = 4 + Math.random() * 20;
+        d.markSpot = null;
+        d.markPause = 0;
+        d.squabble = 0;
+        d.fearCooldown = 0;
+      }
+
+      function spawnDinos() {
+        const spec = [
+          ["spinosaurus", "spino", 620],
+          ["rex", "rex-1", 620],
+          ["rex", "rex-2", 620],
+          ["brachiosaurus", "brachio-1", 560],
+          ["brachiosaurus", "brachio-2", 560],
+          ["triceratops", "trike-1", 520],
+          ["triceratops", "trike-2", 520],
+          ["raptor", "pack", 650]
+        ];
+        territories = [];
+        scentMarks = [];
+        callouts = [];
+        standoffs = [];
+        dinos = [];
+        let home = null;
+
+        for (const [species, id, r] of spec) {
+          const { x, y } = openSpot(r, territories);
+          const turf = { x, y, r, species, shape: newShape() };
+          territories.push(turf);
+          if (species === "raptor") {
+            home = turf;
+            [["raptor-alpha", -20, -50], ["raptor-scout", 60, 30], ["raptor-young", -60, 40]].forEach(([rid, ox, oy], i) => {
+              const d = createDino("raptor", rid, x + ox, y + oy);
+              d.home = turf;
+              d.role = i; // 0 alpha, 1 scout, 2 youngster
+              initSocial(d);
+              dinos.push(d);
+            });
+          } else {
+            const d = createDino(species, id, x, y);
+            d.home = turf;
+            initSocial(d);
+            d.faceoffCooldown = 4;
+            dinos.push(d);
+          }
+        }
+
+        pack = {
+          home,
+          members: dinos.filter(d => d.species === "raptor"),
+          mode: "calm",
+          timer: 0,
+          hunger: 35,
+          lastX: home.x, lastY: home.y, lastVx: 0, lastVy: 0,
+          unseen: 99,
+          attackGap: 1,
+          hits: 0,
+          ignore: 0
+        };
+      }
+
+      function resetGame() {
+        player.x = WORLD_W * 0.5;
+        player.y = WORLD_H * 0.5;
+        player.vx = 0;
+        player.vy = 0;
+        player.facing = 0;
+        player.hp = 100;
+        player.stamina = 100;
+        player.dashTimer = 0;
+        player.dashCooldown = 0;
+        player.strikeTimer = 0;
+        player.strikeCooldown = 0;
+        player.strikeAngle = 0;
+        player.invulnTimer = 0;
+        player.foodCount = 0;
+        player.deflectCount = 0;
+        player.alive = true;
+
+        elapsed = 0;
+        screenShake = 0;
+
+        buildForestWorld();
+        spawnDinos();
+      }
+
+      function tryDash() {
+        if (player.dashCooldown > 0 || player.stamina < 26) return;
+        player.stamina -= 26;
+        player.dashTimer = 0.18;
+        player.dashCooldown = 0.72;
+        player.invulnTimer = Math.max(player.invulnTimer, 0.24);
+
+        for (let i = 0; i < 10; i++) {
+          const ang = player.facing + Math.PI + (Math.random() - 0.5) * 1.1;
+          const spd = 60 + Math.random() * 110;
+          particles.push({
+            x: player.x,
+            y: player.y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: 0.35,
+            maxLife: 0.35,
+            r: 3 + Math.random() * 3,
+            color: "#b7f09c"
+          });
+        }
+      }
+
+      function tryKnockStrike(aimAngle) {
+        if (!player.alive || player.strikeCooldown > 0 || player.stamina < 14) return;
+
+        player.stamina = Math.max(0, player.stamina - 14);
+        player.strikeCooldown = player.strikeMaxCooldown;
+        player.strikeTimer = 0.18;
+
+        const angle = typeof aimAngle === "number" ? aimAngle : player.facing;
+        player.strikeAngle = angle;
+        player.facing = angle;
+
+        player.vx += Math.cos(angle) * 145;
+        player.vy += Math.sin(angle) * 145;
+
+        const reach = 92;
+        const arcHalf = Math.PI * 0.52;
+        let hitAny = false;
+        let deflectedAttack = false;
+
+        for (const dino of dinos) {
+          const dx = dino.x - player.x;
+          const dy = dino.y - player.y;
+          const d = Math.hypot(dx, dy);
+          if (d > reach + dino.radius) continue;
+
+          const angToDino = Math.atan2(dy, dx);
+          const diff = Math.abs(angleDiff(angle, angToDino));
+          if (diff > arcHalf && d > dino.radius + 22) continue;
+
+          // Raptors read incoming swings and hop aside, but not during their own attacks.
+          if (dino.species === "raptor" && dino.state !== "swipe" && dino.state !== "windup" &&
+              dino.state !== "pounce" && !dino.exhausted &&
+              dino.dodgeCooldown <= 0 && dino.stamina > 18 && Math.random() < 0.45) {
+            const side = Math.random() < 0.5 ? 1 : -1;
+            dino.vx = Math.cos(angle + side * 1.57) * 420;
+            dino.vy = Math.sin(angle + side * 1.57) * 420;
+            dino.state = "dodge";
+            dino.stateTimer = 0.28;
+            dino.dodgeCooldown = 3.2;
+            dino.stamina -= 12;
+            addCallout(dino.x, dino.y - 30, "dodge!", SPECIES_RGB.raptor, 0);
+            playSound("dodge", dino.x, dino.y);
+            provokePack();
+            continue;
+          }
+
+          hitAny = true;
+          const pushDirX = d > 0.001 ? dx / d : Math.cos(angle);
+          const pushDirY = d > 0.001 ? dy / d : Math.sin(angle);
+
+          const wasAttacking =
+            dino.state === "windup" ||
+            dino.state === "lunge" ||
+            dino.state === "pounce" ||
+            dino.state === "swipe" ||
+            dino.state === "charge";
+
+          const knockImpulse = (wasAttacking ? 340 : 210) / dino.mass;
+          dino.vx += pushDirX * knockImpulse;
+          dino.vy += pushDirY * knockImpulse;
+          dino.stamina = Math.max(0, dino.stamina - (wasAttacking ? 22 : 10));
+
+          if (wasAttacking) {
+            deflectedAttack = true;
+            player.deflectCount += 1;
+            dino.state = dino.species === "triceratops" ? "recover" : "cooldown";
+            dino.stateTimer = 0.001;
+            dino.windupTime = 0;
+            dino.stamina = Math.max(0, dino.stamina - 1);
+            dino.lungeTimer = 0;
+            dino.chargeTimer = 0;
+            dino.cooldownTimer = 1.05;
+            dino.suspicion = Math.max(0, dino.suspicion - 20);
+            dino.attacked = Math.floor(Math.random() * 4) + 1;
+            if (dino.attacked === 4) {
+				dino.stamina = dino.stamina - 15;
+				screenShake = Math.max(screenShake, 16);
+			} else {
+            dino.stamina = dino.stamina - 5;
+			}
+		}
+
+          if (dino.species === "raptor") {
+            dino.state = "backoff";
+            dino.stateTimer = 0.9;
+            provokePack();
+            pack.hits += 1;
+          } else {
+            dino.suspicion = Math.max(dino.suspicion, 45);
+          }
+
+          for (let i = 0; i < 10; i++) {
+            const spread = (Math.random() - 0.5) * 1.1;
+            const spd = 80 + Math.random() * 140;
+            const a = Math.atan2(pushDirY, pushDirX) + spread;
+            particles.push({
+              x: dino.x - pushDirX * dino.radius * 0.6,
+              y: dino.y - pushDirY * dino.radius * 0.6,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd,
+              life: 0.32,
+              maxLife: 0.32,
+              r: 3.5,
+              color: wasAttacking ? "#ffd166" : "#b8f29b"
+            });
+          }
+        }
+
+        shockwaves.push({
+          x: player.x + Math.cos(angle) * 26,
+          y: player.y + Math.sin(angle) * 26,
+          angle,
+          radius: 24,
+          maxRadius: reach,
+          alpha: deflectedAttack ? 0.9 : 0.65,
+          color: deflectedAttack ? "255, 209, 102" : "158, 240, 117"
+        });
+
+        if (deflectedAttack) {
+          screenShake = Math.max(screenShake, 8);
+        } else if (hitAny) {
+          screenShake = Math.max(screenShake, 4.5);
+        }
+      }
+
+      function hasLineOfSight(x1, y1, x2, y2) {
+        for (const t of trunks) {
+          if (lineIntersectsCircle(x1, y1, x2, y2, t.x, t.y, t.r * 0.92)) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      function computeObstacleAvoidance(dino, desiredVx, desiredVy) {
+        let ax = 0;
+        let ay = 0;
+        const lookAhead = dino.radius + 54;
+
+        for (const t of trunks) {
+          const d = dist(dino.x, dino.y, t.x, t.y);
+          const minSep = dino.radius + t.r + 22;
+          if (d < lookAhead + t.r) {
+            const nx = (dino.x - t.x) / Math.max(0.001, d);
+            const ny = (dino.y - t.y) / Math.max(0.001, d);
+            const weight = clamp((minSep - d) / minSep, 0.15, 2.2);
+            const tx = -ny * 0.65;
+            const ty = nx * 0.65;
+            ax += (nx + tx) * weight * 260;
+            ay += (ny + ty) * weight * 260;
+          }
+        }
+
+        for (const b of boulders) {
+          const d = dist(dino.x, dino.y, b.x, b.y);
+          const minSep = dino.radius + b.r + 14;
+          if (d < lookAhead + b.r) {
+            const nx = (dino.x - b.x) / Math.max(0.001, d);
+            const ny = (dino.y - b.y) / Math.max(0.001, d);
+            const weight = clamp((minSep - d) / minSep, 0.1, 1.6);
+            ax += nx * weight * 190;
+            ay += ny * weight * 190;
+          }
+        }
+
+        const margin = 120;
+        if (dino.x < margin) ax += (margin - dino.x) * 3.5;
+        if (dino.x > WORLD_W - margin) ax -= (dino.x - (WORLD_W - margin)) * 3.5;
+        if (dino.y < margin) ay += (margin - dino.y) * 3.5;
+        if (dino.y > WORLD_H - margin) ay -= (dino.y - (WORLD_H - margin)) * 3.5;
+
+        return { vx: desiredVx + ax, vy: desiredVy + ay };
+      }
+
+      function resolveEntityCollisions(ent, radius) {
+        for (const t of trunks) {
+          const d = dist(ent.x, ent.y, t.x, t.y);
+          const minD = radius + t.r;
+          if (d < minD && d > 0.0001) {
+            const push = minD - d;
+            ent.x += ((ent.x - t.x) / d) * push;
+            ent.y += ((ent.y - t.y) / d) * push;
+          }
+        }
+        for (const b of boulders) {
+          const d = dist(ent.x, ent.y, b.x, b.y);
+          const minD = radius + b.r;
+          if (d < minD && d > 0.0001) {
+            const push = minD - d;
+            ent.x += ((ent.x - b.x) / d) * push;
+            ent.y += ((ent.y - b.y) / d) * push;
+          }
+        }
+        ent.x = clamp(ent.x, radius + 24, WORLD_W - radius - 24);
+        ent.y = clamp(ent.y, radius + 24, WORLD_H - radius - 24);
+      }
+
+      function pickPatrolPoint(dino) {
+        const home = dino.home;
+        if (dino.trip) {
+          const spread = dino.trip.arrived ? 420 : 0;
+          dino.targetX = clamp(dino.trip.x + (Math.random() - 0.5) * spread, 180, WORLD_W - 180);
+          dino.targetY = clamp(dino.trip.y + (Math.random() - 0.5) * spread, 180, WORLD_H - 180);
+          return;
+        }
+        for (let i = 0; i < 12; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const d = Math.sqrt(Math.random()) * edgeRadius(home, a) * 0.88;
+          const tx = clamp(home.x + Math.cos(a) * d, 180, WORLD_W - 180);
+          const ty = clamp(home.y + Math.sin(a) * d, 180, WORLD_H - 180);
+          if (!trunks.some(t => dist(tx, ty, t.x, t.y) < t.r + dino.radius + 35)) {
+            dino.targetX = tx;
+            dino.targetY = ty;
+            return;
+          }
+        }
+        dino.targetX = home.x;
+        dino.targetY = home.y;
+      }
+
+      function canDinoSpotPlayer(dino, dToPlayer) {
+        if (!player.alive) return false;
+        const effectiveRange = player.hidden
+          ? dino.visionRange * (player.dashTimer > 0 ? 0.65 : 0.28)
+          : dino.visionRange;
+
+        if (dToPlayer > effectiveRange) return false;
+
+        const angToPlayer = Math.atan2(player.y - dino.y, player.x - dino.x);
+        const diff = Math.abs(angleDiff(dino.facing, angToPlayer));
+        const halfFov = dino.visionFov * 0.5;
+
+        const withinCone = diff <= halfFov || (dToPlayer < 115 && !player.hidden);
+        if (!withinCone) return false;
+
+        return hasLineOfSight(dino.x, dino.y, player.x, player.y);
+      }
+
+      // ---------- Noises (text now; add audio in playSound) ----------
+      const NOISES = {
+        rex: { idle: ["grrrr...", "hhhuff", "rrrumble"], alert: ["GRRRR!"], attack: ["ROOOAR!"],
+               tired: ["*pant pant*"], win: ["RROOOAAAR!!"], lose: ["hrrrn..."] },
+        triceratops: { idle: ["hmmf", "mrrroo", "*munch munch*"], alert: ["SNORT!"], attack: ["BRRAAAGH!"],
+               tired: ["*wheeze*"], win: ["HOOOONK!"], lose: ["mrrrr..."] },
+        brachiosaurus: { idle: ["hooooom", "mmwooo", "*crunch*"], alert: ["HMMMM!"], attack: ["BWOOOOM!"],
+               tired: ["haaah..."], win: ["BWAAAAMM!"], lose: ["ooohm..."] },
+        spinosaurus: { idle: ["gurrrgle", "hhhrrrk", "*splosh snort*"], alert: ["HRRRNK?"], attack: ["SKRAAAOOOM!"],
+               tired: ["*huff... huff*"], win: ["HRAAAAOOO!"], lose: ["grrmbl..."] },
+        raptor: { idle: ["chirp", "krrr", "kik-kik"], alert: ["hrr?"], attack: ["KRAAA!"],
+               tired: ["*pant*"], win: ["KREE-KREE!"], lose: ["yip!"] }
+      };
+      const ACTIVITY_NOISE = { sniff: "snff snff", preen: "prrr", scratch: "skritch", tilt: "hrrk?", play: "chirp!", nap: "hhh... zz" };
+
+      function noise(d, kind, force) {
+        if (!force && d.noiseCooldown > 0) return;
+        const list = NOISES[d.species][kind];
+        const loud = kind === "win";
+        addCallout(d.x, d.y - d.radius - 30, list[Math.floor(Math.random() * list.length)],
+          SPECIES_RGB[d.species], loud ? 2 : 0);
+        d.noiseCooldown = 2.2;
+        playSound(`${d.species}_${kind}`, d.x, d.y);
+      }
+
+      function updateNoises(d, dt) {
+        d.noiseCooldown = Math.max(0, d.noiseCooldown - dt);
+        d.idleNoise -= dt;
+        if (d.state !== d.lastState) {
+          if (["windup", "charge", "swipe"].includes(d.state)) noise(d, "attack");
+          else if (["stalk", "alert"].includes(d.state)) noise(d, "alert");
+          else if (d.state === "rest") noise(d, "tired");
+          else if (d.species === "raptor" && ACTIVITY_NOISE[d.state] && Math.random() < 0.6) {
+            addCallout(d.x, d.y - 30, ACTIVITY_NOISE[d.state], SPECIES_RGB.raptor, 0);
+          }
+          d.lastState = d.state;
+        }
+        if (d.idleNoise <= 0) {
+          d.idleNoise = 5 + Math.random() * 8;
+          if (["patrol", "forage", "wander", "roam", "investigate"].includes(d.state)) noise(d, "idle");
+        }
+      }
+
+      // ---------- Fights between dinos (stamina only, never HP) ----------
+      const FIGHT_DRAIN = { rex: 17, triceratops: 16, brachiosaurus: 22, raptor: 5.5, spinosaurus: 27 };
+      const siblings = (a, b) => (a.species === "rex" && b.species === "spinosaurus") ||
+        (a.species === "spinosaurus" && b.species === "rex");
+      const PEACEFUL = ["patrol", "forage", "wander", "display", "roam", "sniff", "preen", "scratch",
+        "tilt", "screech", "mark", "play", "flee", "bughunt"];
+      let fightCheck = 0;
+
+      const readyToFight = (d) => !d.exhausted && d.fightCooldown <= 0 &&
+        PEACEFUL.includes(d.state) && d.stamina > d.maxStamina * 0.55;
+      const sideOf = (d) => d.species === "raptor" ? pack.members.filter(m => !m.exhausted) : [d];
+
+      function startFight(a, b) {
+        const teamA = sideOf(a);
+        const teamB = sideOf(b);
+        for (const [team, foes] of [[teamA, teamB], [teamB, teamA]]) {
+          team.forEach((d, i) => {
+            d.state = "fight";
+            d.foe = foes[i % foes.length];
+            d.fightTime = 0;
+            d.swing = 0.5 + Math.random() * 0.8;
+            d.squabble = siblings(a, b) ? 3.5 + Math.random() * 2 : 0;
+          });
+        }
+        noise(a, "attack", true);
+        noise(b, "alert", true);
+      }
+
+      function calmDown(d) {
+        for (const m of sideOf(d)) {
+          m.state = m.species === "raptor" ? "roam" : m.species === "triceratops" ? "forage" : "patrol";
+          m.stateTimer = 2;
+          m.foe = null;
+          m.fightCooldown = 30;
+        }
+      }
+
+      function endFight(loser, winner) {
+        // Beat someone on their own ground and you may take it.
+        if (winner.claimCooldown <= 0 && inTerritory(loser.home, winner.x, winner.y) && Math.random() < 0.5) {
+          const a = winner.home;
+          const b = loser.home;
+          [a.x, b.x] = [b.x, a.x];
+          [a.y, b.y] = [b.y, a.y];
+          [a.shape, b.shape] = [b.shape, a.shape];
+          claimTurf(winner, "CLAIMED!");
+        }
+        scare(loser, winner);
+        calmDown(winner);
+        noise(loser, "lose", true);
+        noise(winner, "win", true);
+      }
+
+      function updateFight(d, dt) {
+        const foe = d.foe;
+        const out = { vx: 0, vy: 0, face: null };
+        if (!foe || foe.state !== "fight") {
+          d.foe = null;
+          d.state = d.species === "raptor" ? "roam" : "patrol";
+          return out;
+        }
+        d.fightTime += dt;
+        d.swing -= dt;
+        const gap = dist(d.x, d.y, foe.x, foe.y);
+        const ang = Math.atan2(foe.y - d.y, foe.x - d.x);
+        const reach = d.radius + foe.radius + 16;
+        out.face = ang;
+        if (gap > reach) {
+          out.vx = Math.cos(ang) * d.baseSpeed * 1.4;
+          out.vy = Math.sin(ang) * d.baseSpeed * 1.4;
+        } else {
+          // circle each other between blows
+          out.vx = Math.cos(ang + 1.57) * 40;
+          out.vy = Math.sin(ang + 1.57) * 40;
+        }
+
+        if (d.swing <= 0 && gap < reach + 24) {
+          d.swing = 0.9 + Math.random() * 0.6;
+          const homeBoost = inTerritory(d.home, d.x, d.y) ? 1.3 : 1;
+          const playful = d.squabble ? 0.55 : 1; // siblings pull their punches
+          foe.stamina = Math.max(0, foe.stamina - FIGHT_DRAIN[d.species] * homeBoost * playful);
+          d.vx += Math.cos(ang) * 240;
+          d.vy += Math.sin(ang) * 240;
+          foe.vx += Math.cos(ang) * 150 / foe.mass;
+          foe.vy += Math.sin(ang) * 150 / foe.mass;
+          if (Math.random() < 0.55) noise(d, "attack");
+          for (let i = 0; i < 7; i++) {
+            particles.push({
+              x: (d.x + foe.x) / 2, y: (d.y + foe.y) / 2,
+              vx: (Math.random() - 0.5) * 260, vy: (Math.random() - 0.5) * 260,
+              life: 0.35, maxLife: 0.35, r: 3.5, color: "#d8c49a"
+            });
+          }
+        }
+
+        if (d.squabble && d.fightTime > d.squabble) {
+          const rex = d.species === "rex" ? d : foe;
+          const spino = rex === d ? foe : d;
+          if (Math.random() < 0.25) endFight(rex, spino); // the rex loses its nerve
+          else {
+            calmDown(d);
+            calmDown(foe);
+            d.fightCooldown = foe.fightCooldown = 14;
+            addCallout(rex.x, rex.y - 70, "hmph!", SPECIES_RGB.rex, 0);
+            addCallout(spino.x, spino.y - 80, "*SNAP* hrmm", SPECIES_RGB.spinosaurus, 0);
+          }
+        }
+        else if (foe.stamina < foe.maxStamina * 0.3) endFight(foe, d);
+        else if (d.stamina < d.maxStamina * 0.3) endFight(d, foe);
+        else if (d.fightTime > 10) {
+          const lead = d.stamina / d.maxStamina - foe.stamina / foe.maxStamina;
+          if (lead < -0.2) endFight(d, foe);
+          else if (lead > 0.2) endFight(foe, d);
+          else { calmDown(d); calmDown(foe); } // evenly matched: both walk away
+        }
+        return out;
+      }
+
+      let standoffs = [];
+
+      // Cautious first: both sides size each other up before anyone swings.
+      function startStandoff(a, b) {
+        for (const [d, other] of [[a, b], [b, a]]) {
+          for (const m of sideOf(d)) {
+            m.rival = other;
+            m.state = m.species === "raptor" ? "screech" : "display";
+            m.stateTimer = 2;
+            m.screechTimer = m.species === "raptor" ? 0.8 : 0;
+            m.fightCooldown = 14;
+          }
+          noise(d, "alert", true);
+        }
+        standoffs.push({ a, b, time: 2 });
+      }
+
+      function updateRivalries(dt) {
+        for (const d of dinos) {
+          d.fightCooldown = Math.max(0, d.fightCooldown - dt);
+          d.claimCooldown = Math.max(0, d.claimCooldown - dt);
+        }
+
+        for (let i = standoffs.length - 1; i >= 0; i--) {
+          const s = standoffs[i];
+          s.time -= dt;
+          if (s.time > 0) continue;
+          standoffs.splice(i, 1);
+          const still = [s.a, s.b].every(d => !d.exhausted && PEACEFUL.includes(d.state));
+          const bold = s.a.species === "rex" || s.b.species === "rex";
+          const chance = siblings(s.a, s.b) ? 0.95 : bold ? 0.85 : 0.6;
+          if (still && dist(s.a.x, s.a.y, s.b.x, s.b.y) < 420 && Math.random() < chance) {
+            startFight(s.a, s.b);
+          }
+        }
+
+        fightCheck -= dt;
+        if (fightCheck > 0) return;
+        fightCheck = 1;
+        for (const a of dinos) {
+          for (const b of dinos) {
+            if (a.home === b.home || !readyToFight(a) || !readyToFight(b)) continue;
+            if ((a.species === "raptor" || b.species === "raptor") && pack.mode !== "calm") continue;
+            if (dist(a.x, a.y, b.x, b.y) > 340) continue;
+            // a challenges far more readily when b is on a's turf; a rex needs little excuse
+            let odds = (inTerritory(a.home, b.x, b.y) ? 0.3 : 0.07) * (a.species === "rex" ? 1.7 : 1);
+            if (siblings(a, b)) odds = 0.6;
+            else if (b.species === "spinosaurus") odds *= 0.08; // nobody wants that fight
+            if (Math.random() < odds) { startStandoff(a, b); return; }
+          }
+        }
+      }
+
+      // A hunter that notices a T. rex nearby may rarely lose its nerve.
+      function checkRexNerves(d, dt) {
+        d.nerveCooldown = Math.max(0, d.nerveCooldown - dt);
+        if (d.species === "rex" || d.species === "spinosaurus" || d.nerveCooldown > 0) return;
+        const hunting = d.species === "raptor"
+          ? pack.mode === "hunt"
+          : ["stalk", "alert", "windup", "charge"].includes(d.state);
+        if (!hunting) return;
+        const rex = dinos.find(r => r.species === "rex" && !r.exhausted && dist(d.x, d.y, r.x, r.y) < 360);
+        if (!rex) return;
+        for (const m of sideOf(d)) m.nerveCooldown = 15; // one roll per encounter
+        if (Math.random() < 0.1) {
+          scare(d, rex);
+          noise(d, "lose", true);
+          if (d.species === "raptor") setPackMode("calm");
+          for (const m of sideOf(d)) { m.state = "retreat"; m.stateTimer = 3.5; }
+        }
+      }
+
+      // Everything is wary of the spinosaurus, even the T. rex.
+      function checkSpinoFear(d, dt) {
+        d.fearCooldown = Math.max(0, d.fearCooldown - dt);
+        if (d.species === "spinosaurus" || d.fearCooldown > 0) return;
+        const hunting = d.species === "raptor" ? pack.mode === "hunt"
+          : ["stalk", "alert", "windup", "charge"].includes(d.state);
+        const idle = d.species !== "rex" && PEACEFUL.includes(d.state) && d.state !== "display";
+        if (!hunting && !idle) return;
+        const spino = dinos.find(s => s.species === "spinosaurus" && !s.exhausted && dist(d.x, d.y, s.x, s.y) < 340);
+        if (!spino) return;
+        for (const m of sideOf(d)) m.fearCooldown = 16;
+        const chance = d.species === "rex" ? 0.14 : d.species === "brachiosaurus" ? 0.25 : hunting ? 0.35 : 0.55;
+        if (Math.random() >= chance) return;
+        noise(d, "lose", true);
+        if (d.species === "raptor") setPackMode("calm");
+        scare(d, spino);
+      }
+
+      function scare(d, threat) {
+        for (const m of sideOf(d)) {
+          const away = Math.atan2(m.y - threat.y, m.x - threat.x);
+          m.state = "retreat";
+          m.stateTimer = 4;
+          m.retreatX = clamp(m.x + Math.cos(away) * 500, 150, WORLD_W - 150);
+          m.retreatY = clamp(m.y + Math.sin(away) * 500, 150, WORLD_H - 150);
+          m.foe = null;
+          m.trip = null;
+          m.suspicion = 0;
+          m.fightCooldown = 40;
+        }
+        if (d.species === "raptor") pack.ignore = 6;
+      }
+
+      // ---------- Territory signs ----------
+      const MARK_NOISE = { rex: "*STOMP*", triceratops: "*gouge*", brachiosaurus: "*THOOM*", spinosaurus: "*scrrrape*" };
+
+      function addMark(species, x, y, angle) {
+        scentMarks.push({ species, x, y, angle });
+        const mine = scentMarks.filter(m => m.species === species);
+        if (mine.length > 14) scentMarks.splice(scentMarks.indexOf(mine[0]), 1);
+      }
+
+      // Every so often a big dino walks to its border and leaves a sign.
+      function updateMarking(d, dt) {
+        if (d.species === "raptor") return;
+        d.markPause = Math.max(0, d.markPause - dt);
+        d.markTimer -= dt;
+        if (d.markTimer > 0 || d.trip || !["patrol", "forage", "wander"].includes(d.state)) return;
+        if (!d.markSpot) {
+          const a = Math.random() * Math.PI * 2;
+          const r = edgeRadius(d.home, a) * 0.9;
+          d.markSpot = {
+            x: clamp(d.home.x + Math.cos(a) * r, 180, WORLD_W - 180),
+            y: clamp(d.home.y + Math.sin(a) * r, 180, WORLD_H - 180),
+            time: 50
+          };
+        }
+        d.markSpot.time -= dt;
+        d.targetX = d.markSpot.x;
+        d.targetY = d.markSpot.y;
+        const there = dist(d.x, d.y, d.markSpot.x, d.markSpot.y) < 90;
+        if (there) {
+          addMark(d.species, d.x, d.y, d.facing);
+          addCallout(d.x, d.y - d.radius - 30, MARK_NOISE[d.species], SPECIES_RGB[d.species], 0);
+          playSound(`${d.species}_mark`, d.x, d.y);
+          d.markPause = 1.3;
+        }
+        if (there || d.markSpot.time <= 0) {
+          d.markSpot = null;
+          d.markTimer = 18 + Math.random() * 22;
+        }
+      }
+
+      function drawMark(m) {
+        const line = (pts, color, width) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          ctx.moveTo(pts[0], pts[1]);
+          if (pts.length === 4) ctx.lineTo(pts[2], pts[3]);
+          else ctx.quadraticCurveTo(pts[2], pts[3], pts[4], pts[5]);
+          ctx.stroke();
+        };
+        const oval = (x, y, rx, ry, rot, color) => {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+          ctx.fill();
+        };
+
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        ctx.lineCap = "round";
+        if (m.species === "raptor") {
+          for (const o of [-6, 0, 6]) line([o - 3, -9, o + 3, 9], "rgba(201, 163, 240, 0.65)", 2);
+        } else {
+          ctx.rotate(m.angle);
+          if (m.species === "rex") {
+            // deep three-toed footprint
+            const red = "rgba(226, 110, 92, 0.6)";
+            oval(-6, 0, 11, 9, 0, "rgba(40, 18, 10, 0.6)");
+            for (const a of [-0.6, 0, 0.6]) {
+              const c = Math.cos(a);
+              const s = Math.sin(a);
+              line([c * 3, s * 8, c * 23, s * 25], "rgba(40, 18, 10, 0.65)", 8);
+              line([c * 23, s * 25, c * 30, s * 32], red, 3);
+            }
+            ctx.strokeStyle = red;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.ellipse(-6, 0, 11, 9, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (m.species === "triceratops") {
+            // paired horn furrows with kicked-up soil
+            for (const s of [-1, 1]) {
+              line([-24, s * 6, 0, s * 8, 24, s * 17], "rgba(46, 28, 10, 0.75)", 7);
+              line([-22, s * 6, 0, s * 8, 23, s * 16], "rgba(245, 185, 66, 0.7)", 2.2);
+              for (const [x, y, r] of [[27, 21, 3], [32, 14, 2], [20, 24, 2]]) {
+                oval(x, s * y, r, r, 0, "rgba(150, 108, 50, 0.7)");
+              }
+            }
+          } else if (m.species === "brachiosaurus") {
+            // huge round footprint
+            oval(0, 0, 27, 24, 0, "rgba(14, 24, 24, 0.55)");
+            ctx.strokeStyle = "rgba(104, 181, 232, 0.5)";
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, 26, 0.9, Math.PI * 2 - 0.9);
+            ctx.stroke();
+            for (const a of [-0.6, -0.2, 0.2, 0.6]) {
+              oval(Math.cos(a) * 29, Math.sin(a) * 27, 5.5, 4.5, a, "rgba(104, 181, 232, 0.45)");
+            }
+          } else {
+            // spino: claw drag and a leftover fish skeleton
+            const bone = "rgba(234, 219, 182, 0.85)";
+            for (const o of [-22, -16, -10]) line([-30, o, -4, o - 5, 22, o + 2], "rgba(224, 35, 43, 0.55)", 2.5);
+            line([-18, 6, 18, 6], bone, 2.5);
+            for (const x of [-10, -3, 4, 11]) {
+              line([x, 6, x - 3, -1, x - 6, -2], bone, 1.8);
+              line([x, 6, x - 3, 13, x - 6, 14], bone, 1.8);
+            }
+            line([-18, 6, -27, -1], bone, 2.2);
+            line([-18, 6, -27, 13], bone, 2.2);
+            ctx.fillStyle = bone;
+            ctx.beginPath();
+            ctx.moveTo(17, -1);
+            ctx.lineTo(32, 6);
+            ctx.lineTo(17, 13);
+            ctx.fill();
+            oval(22, 4, 2, 2, 0, "#2a1c10");
+          }
+        }
+        ctx.restore();
+      }
+
+      // ---------- Trips away from home ----------
+      function updateTrips(d, dt) {
+        const leader = d.species !== "raptor" || d === pack.members[0];
+        if (!leader) return;
+        if (d.trip) {
+          d.trip.time -= dt;
+          if (!d.trip.arrived && dist(d.x, d.y, d.trip.x, d.trip.y) < 140) {
+            d.trip.arrived = true;
+            d.trip.time = 14 + Math.random() * 16; // hang around a while
+          }
+          if (d.trip.time <= 0) {
+            // Liked an empty patch of forest: move in.
+            const free = !territories.some(t => t !== d.home && inTerritory(t, d.trip.x, d.trip.y));
+            if (d.trip.arrived && d.trip.explore && free && d.claimCooldown <= 0 && Math.random() < 0.5) {
+              d.home.x = d.trip.x;
+              d.home.y = d.trip.y;
+              d.home.shape = newShape();
+              claimTurf(d, "MINE!");
+            }
+            d.trip = null;
+            d.tripTimer = 10 + Math.random() * 18;
+          }
+          return;
+        }
+        d.tripTimer -= dt;
+        if (d.tripTimer > 0 || !["patrol", "forage", "wander", "roam"].includes(d.state)) return;
+
+        if (Math.random() < 0.3) {
+          const spot = openSpot(d.home.r * 0.6, territories);
+          d.trip = { x: spot.x, y: spot.y, time: 50, arrived: false, explore: true };
+        } else {
+          // Head for where a neighbour is. Rex and spino can't leave each other alone.
+          const sibling = d.species === "rex" ? "spinosaurus" : d.species === "spinosaurus" ? "rex" : null;
+          const others = dinos.filter(o => o.home !== d.home)
+            .sort((a, b) => dist(a.x, a.y, d.x, d.y) - dist(b.x, b.y, d.x, d.y));
+          let host = others[Math.floor(Math.random() * 3)];
+          if (sibling && Math.random() < 0.55) host = others.find(o => o.species === sibling);
+          d.trip = { x: host.x, y: host.y, time: 55, arrived: false };
+        }
+        d.targetX = d.trip.x;
+        d.targetY = d.trip.y;
+      }
+
+      // ---------- Raptor pack brain ----------
+      function screech(d, answer) {
+        d.screechTimer = 0.7;
+        addCallout(d.x, d.y - 34, answer ? "kree!" : "SKREEE!", SPECIES_RGB.raptor, 0);
+        playSound(answer ? "answer" : "screech", d.x, d.y);
+        if (!answer) {
+          let delay = 0.5;
+          for (const m of pack.members) {
+            if (m !== d && !m.exhausted) { m.answerTimer = delay; delay += 0.35; }
+          }
+        }
+      }
+
+      function setPackMode(mode) {
+        if (pack.mode === mode) return;
+        pack.mode = mode;
+        pack.timer = 0;
+        const free = pack.members.filter(m => !m.exhausted);
+        for (const m of free) {
+          m.state = mode === "calm" ? "roam" : mode === "watch" ? "watch" : mode === "hunt" ? "circle" : "search";
+          m.stateTimer = 0;
+          m.searchFern = null;
+          m.buddy = null;
+        }
+        if (mode === "hunt") {
+          pack.hits = 0;
+          pack.attackGap = 1.0;
+          if (free.length) screech(free[0]);
+        }
+        if (mode === "search") {
+          // Each raptor takes a different fern patch near where you vanished.
+          const near = [...fernPatches]
+            .sort((a, b) => dist(a.x, a.y, pack.lastX, pack.lastY) - dist(b.x, b.y, pack.lastX, pack.lastY));
+          free.forEach((m, i) => { m.searchFern = near[i]; });
+        }
+      }
+
+      function provokePack() {
+        pack.lastX = player.x;
+        pack.lastY = player.y;
+        pack.unseen = 0;
+        pack.ignore = 0;
+        if (pack.mode !== "hunt") setPackMode("hunt");
+      }
+
+      function breakOff(restTime) {
+        const m = pack.members.find(r => !r.exhausted);
+        if (m) screech(m);
+        pack.ignore = restTime;
+        setPackMode("calm");
+      }
+
+      function updatePack(dt) {
+        if (pack.members.some(m => m.state === "fight")) return;
+        pack.timer += dt;
+        pack.hunger = Math.min(100, pack.hunger + 1.1 * dt);
+        pack.ignore = Math.max(0, pack.ignore - dt);
+        pack.attackGap = Math.max(0, pack.attackGap - dt);
+
+        let spotter = null;
+        let closest = Infinity;
+        for (const m of pack.members) {
+          const d = dist(m.x, m.y, player.x, player.y);
+          closest = Math.min(closest, d);
+          const heard = !player.hidden && Math.hypot(player.vx, player.vy) > 150 && d < 240;
+          const sniffed = d < 62; // too close to hide
+          if (!m.exhausted && m.state !== "nap" && (canDinoSpotPlayer(m, d) || heard || sniffed)) spotter = m;
+        }
+        if (spotter) {
+          pack.lastX = player.x;
+          pack.lastY = player.y;
+          pack.lastVx = player.vx;
+          pack.lastVy = player.vy;
+          pack.unseen = 0;
+        } else {
+          pack.unseen += dt;
+        }
+
+        const intruding = inTerritory(pack.home, player.x, player.y);
+
+        if (pack.mode === "calm") {
+          if (spotter && (pack.ignore <= 0 || closest < 110)) {
+            setPackMode("watch");
+            addCallout(spotter.x, spotter.y - 30, "hrr?", SPECIES_RGB.raptor, 1);
+            playSound("hiss", spotter.x, spotter.y);
+          }
+        } else if (pack.mode === "watch") {
+          // Curious first: hunting needs a reason (hunger, trespass or crowding).
+          const reason = closest < (intruding ? 190 : 120) || (intruding && pack.timer > 1.4) ||
+            (pack.hunger > 65 && pack.timer > 3);
+          if (spotter && reason) setPackMode("hunt");
+          else if (pack.unseen > 3) setPackMode("calm");
+          else if (pack.timer > 7) breakOff(9);
+        } else if (pack.mode === "hunt") {
+          if (pack.hits >= 3) breakOff(8);
+          else if (pack.unseen > 1.8) setPackMode("search");
+          else if (!inTerritory(pack.home, player.x, player.y, 2.2)) breakOff(7);
+          else if (pack.timer > 20) breakOff(8);
+        } else if (pack.mode === "search") {
+          if (spotter) setPackMode("hunt");
+          else if (pack.timer > 8) breakOff(5);
+        }
+      }
+
+      function chooseIdle(d) {
+        const awake = pack.members.filter(m => m !== d && !m.exhausted && m.state !== "nap");
+        const bug = foods.find(f => f.type === "bug" && dist(d.x, d.y, f.x, f.y) < 420 &&
+          inTerritory(pack.home, f.x, f.y, 1.15));
+        const options = [
+          ["roam", 4], ["sniff", 2.5], ["preen", 1.8], ["scratch", 1.4], ["tilt", 1.4],
+          ["screech", 0.8], ["mark", 1], ["nap", d.role === 2 ? 1.4 : 0.6],
+          ["play", awake.length ? (d.role === 2 ? 2.8 : 1) : 0],
+          ["bughunt", bug ? (pack.hunger > 50 ? 4 : 1.2) : 0]
+        ];
+        let roll = Math.random() * options.reduce((s, o) => s + o[1], 0);
+        let pick = "roam";
+        for (const [name, weight] of options) {
+          roll -= weight;
+          if (roll <= 0) { pick = name; break; }
+        }
+
+        d.state = pick;
+        d.buddy = null;
+        d.stateTimer = 1.6 + Math.random() * 1.8;
+        if (pick === "roam") {
+          d.stateTimer = 3 + Math.random() * 3;
+          const alpha = pack.members[0];
+          if (d === alpha) pickPatrolPoint(d);
+          else {
+            d.targetX = alpha.targetX + (d.role === 1 ? 80 : -80);
+            d.targetY = alpha.targetY + (d.role === 1 ? -60 : 70);
+          }
+        } else if (pick === "nap") {
+          d.stateTimer = 5 + Math.random() * 4;
+          d.targetX = pack.home.x + (d.role - 1) * 46;
+          d.targetY = pack.home.y + (d.role % 2) * 34;
+        } else if (pick === "screech") {
+          d.stateTimer = 1.4;
+          screech(d);
+        } else if (pick === "play") {
+          d.buddy = awake[Math.floor(Math.random() * awake.length)];
+          d.stateTimer = 2.8;
+          d.buddy.state = "flee";
+          d.buddy.buddy = d;
+          d.buddy.stateTimer = 2.8;
+          addCallout(d.x, d.y - 28, "chirp!", SPECIES_RGB.raptor, 0);
+        } else if (pick === "bughunt") {
+          d.buddy = bug;
+          d.stateTimer = 5;
+        } else if (pick === "mark") {
+          const a = Math.random() * Math.PI * 2;
+          d.targetX = clamp(pack.home.x + Math.cos(a) * edgeRadius(pack.home, a) * 0.93, 150, WORLD_W - 150);
+          d.targetY = clamp(pack.home.y + Math.sin(a) * edgeRadius(pack.home, a) * 0.93, 150, WORLD_H - 150);
+          d.stateTimer = 9;
+          d.marking = 0;
+        }
+      }
+
+      function updateRaptor(d, dt) {
+        const out = { vx: 0, vy: 0, turn: 7, sprint: false, attack: false, face: null };
+        const dP = dist(d.x, d.y, player.x, player.y);
+        const toPlayer = Math.atan2(player.y - d.y, player.x - d.x);
+        const go = (x, y, speed, stop = 18) => {
+          const gap = dist(d.x, d.y, x, y);
+          if (gap <= stop) return true;
+          const a = Math.atan2(y - d.y, x - d.x);
+          const s = speed * clamp(gap / 60, 0.35, 1);
+          out.vx = Math.cos(a) * s;
+          out.vy = Math.sin(a) * s;
+          return false;
+        };
+
+        d.stateTimer -= dt;
+        d.dodgeCooldown = Math.max(0, d.dodgeCooldown - dt);
+        d.pounceLandTimer = Math.max(0, d.pounceLandTimer - dt);
+        d.screechTimer = Math.max(0, d.screechTimer - dt);
+        if (d.answerTimer > 0) {
+          d.answerTimer -= dt;
+          if (d.answerTimer <= 0) screech(d, true);
+        }
+        d.suspicion = pack.mode === "watch" || pack.mode === "search" ? 60 : 0;
+
+        if (d.exhausted) { d.state = "rest"; return out; }
+        if (d.state === "rest") { d.state = "roam"; d.stateTimer = 0; }
+
+        if (d.state === "dodge") {
+          out.vx = d.vx * 0.85;
+          out.vy = d.vy * 0.85;
+          out.face = toPlayer;
+          if (d.stateTimer <= 0) { d.state = "circle"; }
+          return out;
+        }
+
+        if (pack.mode === "hunt") {
+          if (d.state === "windup") {
+            out.attack = true;
+            // Aim where you are heading, then lock for the last moment.
+            if (d.stateTimer > 0.22) {
+              d.aim = Math.atan2(player.y + player.vy * 0.18 - d.y, player.x + player.vx * 0.18 - d.x);
+            }
+            out.face = d.aim;
+            if (d.attackKind === "pounce") {
+              if (d.stateTimer <= 0) {
+                d.facing = d.aim;
+                d.state = "pounce";
+                d.stateTimer = 0.28;
+                d.vx = Math.cos(d.facing) * 500;
+                d.vy = Math.sin(d.facing) * 500;
+              }
+            } else {
+              out.vx = Math.cos(d.aim) * 240;
+              out.vy = Math.sin(d.aim) * 240;
+              if (d.stateTimer <= 0) {
+                d.facing = d.aim;
+                d.state = "swipe";
+                d.stateTimer = 0.18;
+              }
+            }
+          } else if (d.state === "pounce") {
+            out.attack = true;
+            out.vx = Math.cos(d.facing) * 500;
+            out.vy = Math.sin(d.facing) * 500;
+            out.face = d.facing;
+            const hit = dP < d.radius + player.radius + 8;
+            if (hit) {
+              if (player.invulnTimer <= 0) pack.hunger = Math.max(0, pack.hunger - 22);
+              playSound("bite", d.x, d.y);
+              damagePlayer(13, d, "The raptor pack lunged from the shadows.");
+            }
+            if (hit || d.stateTimer <= 0) {
+              d.state = "backoff";
+              d.stateTimer = hit ? 1.1 : 0.9;
+              d.pounceLandTimer = 0.14;
+              for (let i = 0; i < 6; i++) {
+                const a = (i / 6) * Math.PI * 2;
+                const speed = 35 + Math.random() * 35;
+                particles.push({
+                  x: d.x, y: d.y,
+                  vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+                  life: 0.24, maxLife: 0.24, r: 2 + Math.random() * 1.5,
+                  color: "#c2a47a"
+                });
+              }
+            }
+          } else if (d.state === "swipe") {
+            out.attack = true;
+            out.face = d.aim;
+            if (d.stateTimer <= 0) {
+              const inReach = dP < d.radius + player.radius + 36;
+              const inArc = Math.abs(angleDiff(d.aim, toPlayer)) < 1.15;
+              if (inReach && inArc) {
+                if (player.invulnTimer <= 0) pack.hunger = Math.max(0, pack.hunger - 20);
+                damagePlayer(16, d, "Raked by a Velociraptor's claw sweep.");
+                playSound("bite", d.x, d.y);
+              }
+              d.fxKind = "raptorSwipe";
+              d.fxStart = elapsed;
+              d.state = "backoff";
+              d.stateTimer = 0.9;
+            }
+          } else if (d.state === "backoff") {
+            go(d.x - Math.cos(toPlayer) * 100, d.y - Math.sin(toPlayer) * 100, 170);
+            out.face = toPlayer;
+            if (d.stateTimer <= 0) d.state = "circle";
+          } else {
+            d.state = "circle";
+            // Alpha blocks your path, the other two take opposite flanks.
+            const seen = pack.unseen < 0.25;
+            const px = seen ? player.x + player.vx * 0.55 : pack.lastX;
+            const py = seen ? player.y + player.vy * 0.55 : pack.lastY;
+            const moving = Math.hypot(pack.lastVx, pack.lastVy) > 40;
+            const heading = moving ? Math.atan2(pack.lastVy, pack.lastVx) : player.facing;
+            const slot = heading + [0, 2.1, -2.1][d.role] + Math.sin(elapsed * 0.9) * 0.3;
+            go(px + Math.cos(slot) * 150, py + Math.sin(slot) * 150, d.chaseSpeed, 20);
+            out.sprint = Math.hypot(out.vx, out.vy) > 180;
+            out.face = dP < 230 ? toPlayer : null;
+
+            // One attacker at a time, preferring whoever is behind your back.
+            const busy = pack.members.some(m =>
+              m.state === "windup" || m.state === "pounce" || m.state === "swipe");
+            const behind = Math.abs(angleDiff(player.facing, toPlayer + Math.PI)) > 1.4;
+            if (!busy && pack.attackGap <= 0 && seen && dP < 165 && d.stamina > 25 &&
+                (behind || pack.attackGap <= 0 && Math.random() < dt * 1.5)) {
+              d.state = "windup";
+              d.attackKind = dP > 110 ? "pounce" : "swipe";
+              d.stateTimer = d.attackKind === "pounce" ? 0.48 : 0.55;
+              d.aim = toPlayer;
+              pack.attackGap = (1.7 + Math.random() * 0.9) *
+                (inTerritory(pack.home, player.x, player.y) ? 0.85 : 1.6);
+              addCallout(d.x, d.y - 40, "HSSSS!", "255, 90, 70", 0);
+              playSound("hiss", d.x, d.y);
+            }
+          }
+          return out;
+        }
+
+        if (pack.mode === "watch") {
+          d.state = "watch";
+          const side = Math.atan2(d.y - player.y, d.x - player.x) + [0, 0.55, -0.55][d.role];
+          if (dP > 340 || dP < 220) {
+            go(player.x + Math.cos(side) * 280, player.y + Math.sin(side) * 280, d.baseSpeed * 0.9, 25);
+          }
+          out.face = toPlayer;
+          return out;
+        }
+
+        if (pack.mode === "search") {
+          d.state = "search";
+          const f = d.searchFern;
+          out.turn = 6;
+          if (!f) go(pack.lastX, pack.lastY, d.baseSpeed);
+          else if (go(f.x + Math.cos(elapsed * 2 + d.role * 2) * f.r * 0.5,
+                      f.y + Math.sin(elapsed * 2 + d.role * 2) * f.r * 0.5, d.baseSpeed * 1.35, 12)) {
+            out.face = d.facing + Math.sin(elapsed * 6) * 0.8;
+          }
+          return out;
+        }
+
+        // Calm: ordinary animal life.
+        const hunting = ["watch", "circle", "search", "windup", "pounce", "swipe", "backoff"].includes(d.state);
+        if (d.stateTimer <= 0 || hunting) chooseIdle(d);
+        // Wandered (or chased) too far: trot back home.
+        if (!pack.members[0].trip && !["retreat", "flee"].includes(d.state) &&
+            !inTerritory(pack.home, d.x, d.y, 2.2)) {
+          d.state = "roam";
+          d.targetX = pack.home.x;
+          d.targetY = pack.home.y;
+          d.stateTimer = 3;
+        }
+
+        if (d.state === "retreat") {
+          go(d.retreatX, d.retreatY, 190, 30);
+        } else if (d.state === "roam") {
+          if (go(d.targetX, d.targetY, d.baseSpeed, 30)) d.stateTimer = Math.min(d.stateTimer, 0.8);
+        } else if (d.state === "nap") {
+          go(d.targetX, d.targetY, d.baseSpeed * 0.8, 16);
+        } else if (d.state === "mark") {
+          if (go(d.targetX, d.targetY, d.baseSpeed, 24)) {
+            d.marking += dt;
+            if (d.marking > 1) {
+              addMark("raptor", d.x, d.y, d.facing);
+              d.stateTimer = 0;
+            }
+          }
+        } else if (d.state === "play" && d.buddy) {
+          if (go(d.buddy.x, d.buddy.y, 210, 42)) {
+            d.vx -= Math.cos(d.facing) * 120;
+            d.vy -= Math.sin(d.facing) * 120;
+          }
+        } else if (d.state === "flee" && d.buddy) {
+          const away = Math.atan2(d.y - d.buddy.y, d.x - d.buddy.x) + 1.0;
+          out.vx = Math.cos(away) * 190;
+          out.vy = Math.sin(away) * 190;
+        } else if (d.state === "bughunt") {
+          const bug = d.buddy;
+          const index = foods.indexOf(bug);
+          if (index < 0) d.stateTimer = 0;
+          else if (go(bug.x, bug.y, dist(d.x, d.y, bug.x, bug.y) > 90 ? 70 : 250, 16)) {
+            foods.splice(index, 1);
+            spawnFood();
+            pack.hunger = Math.max(0, pack.hunger - 20);
+            addCallout(d.x, d.y - 28, "snap!", SPECIES_RGB.raptor, 0);
+            d.state = "preen";
+            d.stateTimer = 1.5;
+          }
+        } else if (d.state === "sniff") {
+          out.vx = Math.cos(d.facing) * 16;
+          out.vy = Math.sin(d.facing) * 16;
+        } else if (d.state === "scratch" && Math.random() < dt * 9) {
+          particles.push({
+            x: d.x - Math.cos(d.facing) * 14, y: d.y - Math.sin(d.facing) * 14,
+            vx: -Math.cos(d.facing) * 90 + (Math.random() - 0.5) * 60,
+            vy: -Math.sin(d.facing) * 90 + (Math.random() - 0.5) * 60,
+            life: 0.4, maxLife: 0.4, r: 2.5, color: "#8a6a45"
+          });
+        }
+        return out;
+      }
+
+      // ---------- Territory behaviour for the big dinos ----------
+      function updatePlayer(dt) {
+        if (!player.alive) return;
+
+        let ix = 0;
+        let iy = 0;
+        if (keys.has("KeyW") || keys.has("ArrowUp")) iy -= 1;
+        if (keys.has("KeyS") || keys.has("ArrowDown")) iy += 1;
+        if (keys.has("KeyA") || keys.has("ArrowLeft")) ix -= 1;
+        if (keys.has("KeyD") || keys.has("ArrowRight")) ix += 1;
+
+        if (mobileSupport && (Math.abs(joyVecX) > 0.08 || Math.abs(joyVecY) > 0.08)) {
+          ix = joyVecX;
+          iy = joyVecY;
+        }
+
+        if (padX || padY) {
+          ix = padX;
+          iy = padY;
+        }
+
+        if (ix !== 0 || iy !== 0) {
+          const len = Math.hypot(ix, iy);
+          if (len > 1) {
+            ix /= len;
+            iy /= len;
+          }
+        }
+
+        if (player.dashCooldown > 0) player.dashCooldown = Math.max(0, player.dashCooldown - dt);
+        if (player.strikeCooldown > 0) player.strikeCooldown = Math.max(0, player.strikeCooldown - dt);
+        if (player.strikeTimer > 0) player.strikeTimer = Math.max(0, player.strikeTimer - dt);
+        if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+
+        const baseMoveSpeed = 248;
+        if (player.dashTimer > 0) {
+          player.dashTimer = Math.max(0, player.dashTimer - dt);
+          const dashSpd = 615;
+          player.vx = Math.cos(player.facing) * dashSpd;
+          player.vy = Math.sin(player.facing) * dashSpd;
+        } else {
+          const targetVx = ix * baseMoveSpeed;
+          const targetVy = iy * baseMoveSpeed;
+          player.vx = lerp(player.vx, targetVx, 1 - Math.exp(-16 * dt));
+          player.vy = lerp(player.vy, targetVy, 1 - Math.exp(-16 * dt));
+
+          if (Math.hypot(player.vx, player.vy) > 18 && player.strikeTimer <= 0) {
+            const desiredAngle = Math.atan2(player.vy, player.vx);
+            player.facing += angleDiff(player.facing, desiredAngle) * (1 - Math.exp(-18 * dt));
+          }
+        }
+
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+        resolveEntityCollisions(player, player.radius);
+
+        if (player.dashTimer <= 0 && player.strikeTimer <= 0) {
+          const regen = (Math.hypot(ix, iy) < 0.1) ? 27 : 15;
+          player.stamina = Math.min(player.maxStamina, player.stamina + regen * dt);
+        }
+
+        const speedNow = Math.hypot(player.vx, player.vy);
+        if (speedNow > 12) {
+          player.walkCycle += dt * (speedNow * 0.065);
+        }
+
+        player.hidden = fernPatches.some(f => dist(player.x, player.y, f.x, f.y) < f.r * 0.88);
+
+        for (let i = foods.length - 1; i >= 0; i--) {
+          const f = foods[i];
+          if (dist(player.x, player.y, f.x, f.y) < player.radius + 16) {
+            player.hp = Math.min(player.maxHp, player.hp + f.heal);
+            player.stamina = Math.min(player.maxStamina, player.stamina + f.stamina);
+            player.foodCount += 1;
+
+            for (let p = 0; p < 8; p++) {
+              const a = (p / 8) * Math.PI * 2;
+              particles.push({
+                x: f.x,
+                y: f.y,
+                vx: Math.cos(a) * 55,
+                vy: Math.sin(a) * 55,
+                life: 0.4,
+                maxLife: 0.4,
+                r: 3.5,
+                color: f.type === "bug" ? "#ffd166" : "#ff6b8b"
+              });
+            }
+
+            foods.splice(i, 1);
+            spawnFood();
+          }
+        }
+      }
+
+      function damagePlayer(amount, sourceDino, reasonText) {
+        if (!player.alive || player.invulnTimer > 0) return;
+        player.hp = Math.max(0, player.hp - amount);
+        player.invulnTimer = 0.85;
+        screenShake = Math.max(screenShake, 14);
+
+        const pushAngle = Math.atan2(player.y - sourceDino.y, player.x - sourceDino.x);
+        player.vx += Math.cos(pushAngle) * 340;
+        player.vy += Math.sin(pushAngle) * 340;
+
+        for (let i = 0; i < 14; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const spd = 70 + Math.random() * 140;
+          particles.push({
+            x: player.x,
+            y: player.y,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            life: 0.45,
+            maxLife: 0.45,
+            r: 4,
+            color: "#ff695e"
+          });
+        }
+
+        if (player.hp <= 0) {
+          player.alive = false;
+          endGame(sourceDino.name, reasonText);
+        }
+      }
+
+      function updateDinoStamina(dino, dt, isSprinting, isAttacking) {
+        if (isAttacking) {
+          dino.stamina = Math.max(0, dino.stamina - 28 * dt);
+        } else if (isSprinting && !dino.exhausted) {
+          dino.stamina = Math.max(0, dino.stamina - 17 * dt);
+        } else {
+          const regenRate = dino.exhausted ? 18 : 13;
+          dino.stamina = Math.min(dino.maxStamina, dino.stamina + regenRate * dt);
+        }
+
+        if (dino.stamina <= 0 && !dino.exhausted) {
+          dino.exhausted = true;
+          dino.state = "rest";
+          dino.stateTimer = 2.4;
+        } else if (dino.exhausted && dino.stamina >= dino.maxStamina * 0.48) {
+          dino.exhausted = false;
+        }
+      }
+
+      function updateSmartDino(dino, dt) {
+        const dToPlayer = dist(dino.x, dino.y, player.x, player.y);
+        const canSee = canDinoSpotPlayer(dino, dToPlayer);
+        const playerSpeed = Math.hypot(player.vx, player.vy);
+
+        const isRaptor = dino.species === "raptor";
+        // Big dinos care most about trespassers, or anyone right in their face.
+        const defending = inTerritory(dino.home, player.x, player.y);
+        // Away from home they still attack, but only if you are close.
+        const isRex = dino.species === "rex";
+        const interested = defending || dToPlayer < (isRex ? 430 : 230);
+        const engaged = canSee && interested;
+        if (!isRaptor) {
+          dino.faceoffCooldown = Math.max(0, dino.faceoffCooldown - dt);
+        }
+
+        const hearsPlayer =
+          player.alive &&
+          !player.hidden &&
+          playerSpeed > 150 &&
+          dToPlayer < dino.hearingRange * 0.65;
+
+        if (canSee && !interested && !dino.exhausted) {
+          // Outside its turf: it watches ("?") but does not commit.
+          dino.suspicion = dino.suspicion < 40
+            ? Math.min(40, dino.suspicion + 50 * dt)
+            : Math.max(40, dino.suspicion - 26 * dt);
+        } else if (canSee && !dino.exhausted) {
+          dino.suspicion = Math.min(100, dino.suspicion + (isRex ? (defending ? 250 : 165) : (defending ? 150 : 70)) * dt);
+          dino.lastKnownX = player.x;
+          dino.lastKnownY = player.y;
+        } else if (hearsPlayer && interested && !dino.exhausted) {
+          dino.suspicion = Math.min(100, dino.suspicion + 65 * dt);
+          dino.lastKnownX = player.x;
+          dino.lastKnownY = player.y;
+        } else {
+          dino.suspicion = Math.max(0, dino.suspicion - 26 * dt);
+        }
+
+        let desiredVx = 0;
+        let desiredVy = 0;
+        let turnRate = 4.2;
+        let isSprinting = false;
+        let isAttacking = false;
+
+        let faceAngle = null;
+
+        const fighting = dino.state === "fight";
+        if (fighting) {
+          const r = updateFight(dino, dt);
+          desiredVx = r.vx;
+          desiredVy = r.vy;
+          faceAngle = r.face;
+        } else if (isRaptor) {
+          const r = updateRaptor(dino, dt);
+          desiredVx = r.vx;
+          desiredVy = r.vy;
+          turnRate = r.turn;
+          isSprinting = r.sprint;
+          isAttacking = r.attack;
+          faceAngle = r.face;
+        } else if (dino.exhausted || dino.state === "rest") {
+          dino.state = "rest";
+          dino.stateTimer -= dt;
+          desiredVx *= 0.6;
+          desiredVy *= 0.6;
+          turnRate = 1.6;
+          if (!dino.exhausted && dino.stateTimer <= 0) {
+            dino.state = dino.species === "triceratops" ? "forage" : "patrol";
+            pickPatrolPoint(dino);
+          }
+        } else if (dino.state === "display") {
+          dino.stateTimer -= dt;
+          faceAngle = Math.atan2(dino.rival.y - dino.y, dino.rival.x - dino.x) + Math.sin(elapsed * 11) * 0.22;
+          if (dino.stateTimer <= 0 || engaged) dino.state = dino.species === "triceratops" ? "forage" : "patrol";
+        } else if (dino.state === "retreat" || dino.state === "return") {
+          dino.stateTimer -= dt;
+          const goHome = dino.state === "return";
+          const ang = Math.atan2((goHome ? dino.home.y : dino.retreatY) - dino.y,
+            (goHome ? dino.home.x : dino.retreatX) - dino.x);
+          desiredVx = Math.cos(ang) * dino.baseSpeed * 1.25;
+          desiredVy = Math.sin(ang) * dino.baseSpeed * 1.25;
+          const done = dino.state === "retreat"
+            ? dino.stateTimer <= 0
+            : inTerritory(dino.home, dino.x, dino.y, 0.75);
+          if (done || (engaged && dToPlayer < 180)) {
+            dino.state = dino.species === "triceratops" ? "forage" : "patrol";
+            pickPatrolPoint(dino);
+          }
+        } else if (dino.species === "rex") {
+          if (dino.cooldownTimer > 0) dino.cooldownTimer = Math.max(0, dino.cooldownTimer - dt);
+
+          if (dino.state === "lunge") {
+            isAttacking = true;
+            dino.lungeTimer -= dt;
+            desiredVx = Math.cos(dino.facing) * 395;
+            desiredVy = Math.sin(dino.facing) * 395;
+            turnRate = 1.4;
+
+            if (dToPlayer < dino.radius + player.radius + 14) {
+              damagePlayer(36, dino, "Ambush bite by a stalking Tyrannosaurus rex.");
+              dino.state = "cooldown";
+              dino.cooldownTimer = 1.25;
+            } else if (dino.lungeTimer <= 0) {
+              dino.state = "cooldown";
+              dino.cooldownTimer = 0.65;
+            }
+          } else if (dino.state === "windup") {
+            isAttacking = true;
+            dino.windupTime -= dt;
+            const angToP = Math.atan2(player.y - dino.y, player.x - dino.x);
+            dino.facing += angleDiff(dino.facing, angToP) * (1 - Math.exp(-10 * dt));
+            desiredVx = -Math.cos(dino.facing) * 35;
+            desiredVy = -Math.sin(dino.facing) * 35;
+
+            if (dino.windupTime <= 0) {
+              dino.state = "lunge";
+              dino.lungeTimer = 0.34;
+            }
+          } else if (dino.state === "cooldown") {
+            desiredVx = -Math.cos(dino.facing) * 45;
+            desiredVy = -Math.sin(dino.facing) * 45;
+            if (dino.cooldownTimer <= 0) {
+              dino.state = canSee ? "stalk" : "investigate";
+            }
+          } else if (engaged && dToPlayer < 200 && dino.stamina >= 16) {
+            dino.state = "windup";
+            dino.windupTime = defending ? 0.34 : 0.42;
+          } else if ((engaged || dino.suspicion >= 35) && dino.stamina >= 16) {
+            dino.state = "stalk";
+            isSprinting = true;
+            const leadX = player.x + player.vx * 0.35;
+            const leadY = player.y + player.vy * 0.35;
+            const ang = Math.atan2(leadY - dino.y, leadX - dino.x);
+            desiredVx = Math.cos(ang) * dino.chaseSpeed;
+            desiredVy = Math.sin(ang) * dino.chaseSpeed;
+            turnRate = 5.4;
+          } else if (dino.lastKnownX !== null && dino.suspicion > 15) {
+            dino.state = "investigate";
+            const dLk = dist(dino.x, dino.y, dino.lastKnownX, dino.lastKnownY);
+            if (dLk > 28) {
+              const ang = Math.atan2(dino.lastKnownY - dino.y, dino.lastKnownX - dino.x);
+              desiredVx = Math.cos(ang) * (dino.baseSpeed * 1.15);
+              desiredVy = Math.sin(ang) * (dino.baseSpeed * 1.15);
+            } else {
+              dino.lastKnownX = null;
+              dino.state = "patrol";
+            }
+          } else {
+            dino.state = "patrol";
+            dino.stateTimer -= dt;
+            if (dist(dino.x, dino.y, dino.targetX, dino.targetY) < 48 || dino.stateTimer <= 0) {
+              pickPatrolPoint(dino);
+              dino.stateTimer = 2.6 + Math.random() * 2.5;
+            }
+            const ang = Math.atan2(dino.targetY - dino.y, dino.targetX - dino.x);
+            desiredVx = Math.cos(ang) * dino.baseSpeed;
+            desiredVy = Math.sin(ang) * dino.baseSpeed;
+          }
+        } else if (dino.species === "spinosaurus") {
+          dino.cooldownTimer = Math.max(0, dino.cooldownTimer - dt);
+          const toP = Math.atan2(player.y - dino.y, player.x - dino.x);
+
+          if (dino.state === "windup") {
+            // Long jaw snap. It aims, then locks in: step sideways.
+            isAttacking = true;
+            dino.windupTime -= dt;
+            if (dino.windupTime > 0.25) dino.aim = Math.atan2(
+              player.y + player.vy * 0.2 - dino.y, player.x + player.vx * 0.2 - dino.x);
+            faceAngle = dino.aim;
+            if (dino.windupTime <= 0) {
+              dino.state = "lunge";
+              dino.lungeTimer = 0.32;
+              noise(dino, "attack", true);
+            }
+          } else if (dino.state === "lunge") {
+            isAttacking = true;
+            dino.lungeTimer -= dt;
+            desiredVx = Math.cos(dino.aim) * 390;
+            desiredVy = Math.sin(dino.aim) * 390;
+            faceAngle = dino.aim;
+            const hit = dToPlayer < dino.radius + player.radius + 42 &&
+              Math.abs(angleDiff(dino.aim, toP)) < 0.4;
+            if (hit) damagePlayer(42, dino, "Snatched by the Spinosaurus's long jaws.");
+            if (hit || dino.lungeTimer <= 0) {
+              dino.fxKind = "bite";
+              dino.fxStart = elapsed;
+              dino.state = "cooldown";
+              dino.cooldownTimer = 1.6;
+            }
+          } else if (dino.state === "swipe") {
+            isAttacking = true;
+            dino.windupTime -= dt;
+            faceAngle = dino.aim;
+            if (dino.windupTime <= 0) {
+              if (dToPlayer < dino.radius + 72 && Math.abs(angleDiff(dino.aim, toP)) < 1.5) {
+                damagePlayer(30, dino, "Raked by a Spinosaurus claw.");
+              }
+              dino.fxKind = "swipe";
+              dino.fxStart = elapsed;
+              dino.state = "cooldown";
+              dino.cooldownTimer = 1.3;
+              screenShake = Math.max(screenShake, dToPlayer < 500 ? 7 : 0);
+            }
+          } else if (dino.state === "cooldown") {
+            if (dino.cooldownTimer <= 0) dino.state = "patrol";
+          } else if (engaged && dToPlayer < 118 && dino.cooldownTimer <= 0 && dino.stamina >= 25) {
+            dino.state = "swipe";
+            dino.windupTime = 0.6;
+            dino.aim = toP;
+          } else if (engaged && dToPlayer < 215 && dino.cooldownTimer <= 0 && dino.stamina >= 25) {
+            dino.state = "windup";
+            dino.windupTime = 0.75;
+            dino.aim = toP;
+          } else if ((engaged || dino.suspicion >= 50) && dino.lastKnownX !== null && dino.stamina >= 20) {
+            dino.state = "stalk";
+            dino.fern = null;
+            isSprinting = true;
+            const tx = canSee ? player.x + player.vx * 0.2 : dino.lastKnownX;
+            const ty = canSee ? player.y + player.vy * 0.2 : dino.lastKnownY;
+            const ang = Math.atan2(ty - dino.y, tx - dino.x);
+            desiredVx = Math.cos(ang) * dino.chaseSpeed;
+            desiredVy = Math.sin(ang) * dino.chaseSpeed;
+            turnRate = 3;
+          } else if (dino.lastKnownX !== null && (dino.suspicion > 8 || dino.fern)) {
+            // Lost you: walk to the last spot, then poke through the nearest ferns.
+            dino.state = "investigate";
+            const goal = dino.fern || { x: dino.lastKnownX, y: dino.lastKnownY };
+            if (dist(dino.x, dino.y, goal.x, goal.y) > 60) {
+              const ang = Math.atan2(goal.y - dino.y, goal.x - dino.x);
+              desiredVx = Math.cos(ang) * dino.baseSpeed * 1.3;
+              desiredVy = Math.sin(ang) * dino.baseSpeed * 1.3;
+            } else if (!dino.fern) {
+              dino.fern = fernPatches.reduce((a, b) =>
+                dist(dino.x, dino.y, b.x, b.y) < dist(dino.x, dino.y, a.x, a.y) ? b : a);
+            } else {
+              dino.fern = null;
+              dino.lastKnownX = null;
+              dino.suspicion = 0;
+            }
+          } else {
+            dino.state = "patrol";
+            dino.stateTimer -= dt;
+            if (dist(dino.x, dino.y, dino.targetX, dino.targetY) < 55 || dino.stateTimer <= 0) {
+              pickPatrolPoint(dino);
+              dino.stateTimer = 4 + Math.random() * 3;
+            }
+            const ang = Math.atan2(dino.targetY - dino.y, dino.targetX - dino.x);
+            desiredVx = Math.cos(ang) * dino.baseSpeed;
+            desiredVy = Math.sin(ang) * dino.baseSpeed;
+            turnRate = 2.2;
+          }
+        } else if (dino.species === "triceratops") {
+          if (dino.cooldownTimer > 0) dino.cooldownTimer = Math.max(0, dino.cooldownTimer - dt);
+
+          if (dino.state === "charge") {
+            isAttacking = true;
+            dino.chargeTimer -= dt;
+            desiredVx = dino.chargeDirX * dino.chaseSpeed * 1.38;
+            desiredVy = dino.chargeDirY * dino.chaseSpeed * 1.38;
+            turnRate = 0.85;
+
+            if (dToPlayer < dino.radius + player.radius + 14) {
+              damagePlayer(32, dino, "Impacted by a charging Triceratops.");
+              dino.state = "recover";
+              dino.cooldownTimer = 1.3;
+            } else if (dino.chargeTimer <= 0) {
+              dino.state = "recover";
+              dino.cooldownTimer = 1.1;
+            }
+          } else if (dino.state === "windup") {
+            isAttacking = true;
+            dino.windupTime -= dt;
+            const angToP = Math.atan2(player.y - dino.y, player.x - dino.x);
+            dino.facing += angleDiff(dino.facing, angToP) * (1 - Math.exp(-8 * dt));
+            desiredVx = 0;
+            desiredVy = 0;
+
+            if (dino.windupTime <= 0) {
+              dino.chargeDirX = Math.cos(dino.facing);
+              dino.chargeDirY = Math.sin(dino.facing);
+              dino.state = "charge";
+              dino.chargeTimer = 0.68;
+            }
+          } else if (dino.state === "recover") {
+            desiredVx *= 0.8;
+            desiredVy *= 0.8;
+            if (dino.cooldownTimer <= 0) {
+              dino.state = canSee ? "alert" : "forage";
+            }
+          } else if (engaged && dToPlayer < 290 && dino.cooldownTimer <= 0 && dino.stamina >= 24) {
+            dino.state = "windup";
+            dino.windupTime = defending ? 0.58 : 0.8;
+          } else if (engaged && dToPlayer < 410 && dino.stamina > 10) {
+            dino.state = "alert";
+            isSprinting = true;
+            const ang = Math.atan2(player.y - dino.y, player.x - dino.x);
+            desiredVx = Math.cos(ang) * (dino.baseSpeed * 1.15);
+            desiredVy = Math.sin(ang) * (dino.baseSpeed * 1.15);
+          } else {
+            dino.state = "forage";
+            dino.stateTimer -= dt;
+            if (dist(dino.x, dino.y, dino.targetX, dino.targetY) < 42 || dino.stateTimer <= 0) {
+              pickPatrolPoint(dino);
+              dino.stateTimer = 3.0 + Math.random() * 2.5;
+            }
+            const ang = Math.atan2(dino.targetY - dino.y, dino.targetX - dino.x);
+            desiredVx = Math.cos(ang) * dino.baseSpeed;
+            desiredVy = Math.sin(ang) * dino.baseSpeed;
+          }
+        } else {
+          if (dino.stompCooldown > 0) dino.stompCooldown = Math.max(0, dino.stompCooldown - dt);
+          dino.stateTimer -= dt;
+          if (dist(dino.x, dino.y, dino.targetX, dino.targetY) < 55 || dino.stateTimer <= 0) {
+            pickPatrolPoint(dino);
+            dino.stateTimer = 4.0 + Math.random() * 3.0;
+          }
+
+          const ang = Math.atan2(dino.targetY - dino.y, dino.targetX - dino.x);
+          const brisk = engaged && dToPlayer < (defending ? 300 : 150) && dino.stamina > 15;
+          if (brisk) isSprinting = true;
+          const spd = brisk ? dino.chaseSpeed : dino.baseSpeed;
+          desiredVx = Math.cos(ang) * spd;
+          desiredVy = Math.sin(ang) * spd;
+          turnRate = 2.1;
+
+          if (dToPlayer < dino.radius + player.radius + 6) {
+            damagePlayer(28, dino, "Stepped on by a colossal Brachiosaurus.");
+          }
+        }
+
+        if (dino.species === "brachiosaurus" && ["display", "return", "rest", "retreat", "fight"].includes(dino.state) &&
+            dToPlayer < dino.radius + player.radius + 6) {
+          damagePlayer(28, dino, "Stepped on by a colossal Brachiosaurus.");
+        }
+
+        // Trespassers on home turf get chased harder.
+        if (!isRaptor && defending && isSprinting) {
+          desiredVx *= 1.12;
+          desiredVy *= 1.12;
+        }
+
+        // No stamina recovery mid-fight.
+        if (!fighting) updateDinoStamina(dino, dt, isSprinting, isAttacking);
+        checkRexNerves(dino, dt);
+        checkSpinoFear(dino, dt);
+        updateTrips(dino, dt);
+        updateMarking(dino, dt);
+        updateNoises(dino, dt);
+
+        if (dino.markPause > 0 && ["patrol", "forage", "wander"].includes(dino.state)) {
+          desiredVx = 0;
+          desiredVy = 0;
+        }
+
+        const steered = computeObstacleAvoidance(dino, desiredVx, desiredVy);
+        dino.vx = lerp(dino.vx, steered.vx, 1 - Math.exp(-7 * dt));
+        dino.vy = lerp(dino.vy, steered.vy, 1 - Math.exp(-7 * dt));
+
+        // Keep packmates from stacking on each other.
+        if (isRaptor) {
+          for (const m of pack.members) {
+            const gap = dist(dino.x, dino.y, m.x, m.y);
+            if (m !== dino && gap > 0.01 && gap < 54) {
+              dino.x += ((dino.x - m.x) / gap) * (54 - gap) * 0.5;
+              dino.y += ((dino.y - m.y) / gap) * (54 - gap) * 0.5;
+            }
+          }
+        }
+
+        const moveSpd = Math.hypot(dino.vx, dino.vy);
+        if (faceAngle !== null) {
+          dino.facing += angleDiff(dino.facing, faceAngle) * (1 - Math.exp(-9 * dt));
+        }
+        if (moveSpd > 8) {
+          if (faceAngle === null) {
+            const desiredAng = Math.atan2(dino.vy, dino.vx);
+            dino.facing += angleDiff(dino.facing, desiredAng) * (1 - Math.exp(-turnRate * dt));
+          }
+
+          const prevStride = dino.stride;
+          dino.stride += dt * (moveSpd * 0.048);
+          dino.tailPhase += dt * (moveSpd * 0.032 + 1.4);
+
+          if (Math.floor(prevStride / Math.PI) !== Math.floor(dino.stride / Math.PI)) {
+            const dCam = dist(dino.x, dino.y, player.x, player.y);
+            if (dCam < 760 && !isRaptor) {
+              const intensity = clamp(1 - dCam / 760, 0.1, 1);
+              screenShake = Math.max(screenShake, (["brachiosaurus", "spinosaurus"].includes(dino.species) ? 5.5 : 3.2) * intensity);
+              ripples.push({
+                x: dino.x,
+                y: dino.y,
+                r: dino.radius * 0.6,
+                maxR: dino.species === "brachiosaurus" ? 135 : 90,
+                alpha: 0.32 * intensity
+              });
+            }
+          }
+        } else {
+          dino.tailPhase += dt * 1.8;
+        }
+
+        dino.x += dino.vx * dt;
+        dino.y += dino.vy * dt;
+        resolveEntityCollisions(dino, dino.radius);
+      }
+
+      function drawDinoStaminaBar(dino) {
+        const bw = Math.max(44, dino.radius * 1.45);
+        const bh = 5;
+        const bx = dino.x - bw * 0.5;
+        const by = dino.y + dino.radius + 10;
+        const ratio = clamp(dino.stamina / dino.maxStamina, 0, 1);
+
+        ctx.save();
+        ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
+        ctx.fillRect(bx, by, bw, bh);
+
+        ctx.fillStyle = dino.exhausted
+          ? "#f05a4f"
+          : ratio < 0.32
+          ? "#f5b942"
+          : "#52c7f2";
+        ctx.fillRect(bx, by, bw * ratio, bh);
+        ctx.restore();
+      }
+
+      function drawAlertBadge(dino) {
+        const yOff = dino.y - dino.radius - 18;
+        ctx.save();
+        ctx.font = "700 12px Inter, sans-serif";
+        ctx.textAlign = "center";
+
+        if (dino.exhausted || dino.state === "rest") {
+          ctx.fillStyle = "#9eb498";
+          ctx.fillText("TIRED", dino.x, yOff);
+        } else if (dino.state === "fight") {
+          ctx.fillStyle = "#ff9b45";
+          ctx.fillText("VS", dino.x, yOff);
+        } else if (dino.state === "nap") {
+          ctx.fillStyle = "#cdbbe8";
+          ctx.fillText("z z", dino.x + 8, yOff + Math.sin(elapsed * 2) * 3);
+        } else if (["windup", "charge", "lunge", "pounce", "swipe"].includes(dino.state)) {
+          ctx.fillStyle = "#ff594d";
+          ctx.fillText("!", dino.x, yOff);
+        } else if (dino.suspicion >= 22) {
+          ctx.fillStyle = "#ffd166";
+          ctx.fillText("?", dino.x, yOff);
+        }
+        ctx.restore();
+      }
+
+      function drawRex(dino) {
+        ctx.save();
+        ctx.translate(dino.x, dino.y);
+        ctx.rotate(dino.facing);
+
+        const swing = Math.sin(dino.stride) * 7;
+        const tailWag = Math.sin(dino.tailPhase) * 0.16;
+
+        ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+        ctx.beginPath();
+        ctx.ellipse(-8, 8, 56, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(-26, 0);
+        ctx.rotate(tailWag);
+        const tailGrad = ctx.createLinearGradient(0, 0, -68, 0);
+        tailGrad.addColorStop(0, "#7c2d25");
+        tailGrad.addColorStop(1, "#4a1b16");
+        ctx.fillStyle = tailGrad;
+        ctx.beginPath();
+        ctx.moveTo(4, -12);
+        ctx.quadraticCurveTo(-30, -11, -68, -2);
+        ctx.quadraticCurveTo(-30, 10, 4, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = "#5c211b";
+        ctx.beginPath();
+        ctx.ellipse(-6, -15 + swing * 0.5, 14, 8, 0.1, 0, Math.PI * 2);
+        ctx.ellipse(-6, 15 - swing * 0.5, 14, 8, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        const bodyGrad = ctx.createLinearGradient(-22, -18, 26, 18);
+        bodyGrad.addColorStop(0, "#8f352b");
+        bodyGrad.addColorStop(0.6, "#b84335");
+        bodyGrad.addColorStop(1, "#7d2b22");
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.moveTo(-24, -13);
+        ctx.quadraticCurveTo(4, -22, 26, -11);
+        ctx.quadraticCurveTo(32, 0, 26, 11);
+        ctx.quadraticCurveTo(4, 22, -24, 13);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(54, 15, 11, 0.45)";
+        ctx.lineWidth = 2.2;
+        for (const sx of [-14, -3, 8]) {
+          ctx.beginPath();
+          ctx.moveTo(sx, -14);
+          ctx.lineTo(sx - 4, 14);
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = "#6e251e";
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(16, -13);
+        ctx.lineTo(23, -18);
+        ctx.moveTo(16, 13);
+        ctx.lineTo(23, 18);
+        ctx.stroke();
+
+        const jawOpen = dino.state === "windup" ? 0.24 : dino.state === "lunge" ? 0.34 : 0.04;
+        ctx.save();
+        ctx.translate(24, 0);
+
+        if (dino.state === "windup") {
+          ctx.strokeStyle = "#ffbe3b";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(10, 0, 24, -0.9, 0.9);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = "#c94c3d";
+        ctx.beginPath();
+        ctx.moveTo(-4, -12);
+        ctx.lineTo(14, -10);
+        ctx.lineTo(29, -6.5);
+        ctx.lineTo(29, 6.5);
+        ctx.lineTo(14, 10);
+        ctx.lineTo(-4, 12);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#4d1712";
+        ctx.beginPath();
+        ctx.ellipse(9, -7.5, 4, 2.3, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(9, 7.5, 4, 2.3, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        const eyeColor = dino.exhausted
+          ? "#a8b5a4"
+          : dino.state === "stalk" || dino.state === "windup" || dino.state === "lunge"
+          ? "#ffdf4d"
+          : "#ffe8a3";
+        ctx.fillStyle = eyeColor;
+        ctx.beginPath();
+        ctx.arc(10, -7.2, 2.1, 0, Math.PI * 2);
+        ctx.arc(10, 7.2, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#fff4d6";
+        for (let tx = 14; tx <= 26; tx += 3.5) {
+          ctx.beginPath();
+          ctx.moveTo(tx, -6.2 - jawOpen * 8);
+          ctx.lineTo(tx + 1.5, -4.2 - jawOpen * 8);
+          ctx.lineTo(tx + 3, -6.2 - jawOpen * 8);
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.moveTo(tx, 6.2 + jawOpen * 8);
+          ctx.lineTo(tx + 1.5, 4.2 + jawOpen * 8);
+          ctx.lineTo(tx + 3, 6.2 + jawOpen * 8);
+          ctx.fill();
+        }
+
+        ctx.restore();
+        ctx.restore();
+
+        drawAlertBadge(dino);
+        drawDinoStaminaBar(dino);
+      }
+
+      function drawTriceratops(dino) {
+        ctx.save();
+        ctx.translate(dino.x, dino.y);
+        ctx.rotate(dino.facing);
+
+        const swing = Math.sin(dino.stride) * 5;
+        const tailWag = Math.sin(dino.tailPhase) * 0.1;
+
+        ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+        ctx.beginPath();
+        ctx.ellipse(-4, 8, 50, 23, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(-26, 0);
+        ctx.rotate(tailWag);
+        ctx.fillStyle = "#9c7324";
+        ctx.beginPath();
+        ctx.moveTo(2, -9);
+        ctx.lineTo(-28, -2);
+        ctx.lineTo(-28, 2);
+        ctx.lineTo(2, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = "#7d5b1a";
+        ctx.beginPath();
+        ctx.ellipse(-10, -17 + swing * 0.4, 9, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(12, -17 - swing * 0.4, 9, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(-10, 17 - swing * 0.4, 9, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(12, 17 + swing * 0.4, 9, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const bodyGrad = ctx.createLinearGradient(-24, -20, 24, 20);
+        bodyGrad.addColorStop(0, "#b8892c");
+        bodyGrad.addColorStop(0.55, "#e0aa3e");
+        bodyGrad.addColorStop(1, "#a67922");
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.ellipse(-2, 0, 27, 20, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (dino.state === "windup" || dino.state === "charge") {
+          ctx.strokeStyle = dino.state === "charge" ? "#ff5247" : "#ffbe3b";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(24, 0, 22, -0.7, 0.7);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = "#c98b32";
+        ctx.strokeStyle = "#6e4612";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(18, 0, 10, 22, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#e8b84b";
+        ctx.beginPath();
+        ctx.moveTo(18, -11);
+        ctx.lineTo(36, -5);
+        ctx.lineTo(40, 0);
+        ctx.lineTo(36, 5);
+        ctx.lineTo(18, 11);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#fff7e0";
+        ctx.beginPath();
+        ctx.moveTo(22, -8);
+        ctx.quadraticCurveTo(33, -15, 42, -13);
+        ctx.lineTo(25, -5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(22, 8);
+        ctx.quadraticCurveTo(33, 15, 42, 13);
+        ctx.lineTo(25, 5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(33, -2);
+        ctx.lineTo(43, 0);
+        ctx.lineTo(33, 2);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#211608";
+        ctx.beginPath();
+        ctx.arc(23, -8.5, 2.2, 0, Math.PI * 2);
+        ctx.arc(23, 8.5, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+        drawAlertBadge(dino);
+        drawDinoStaminaBar(dino);
+      }
+
+      function drawBrachiosaurus(dino) {
+        ctx.save();
+        ctx.translate(dino.x, dino.y);
+        ctx.rotate(dino.facing);
+
+        const swing = Math.sin(dino.stride) * 4;
+        const tailWag = Math.sin(dino.tailPhase) * 0.08;
+
+        ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
+        ctx.beginPath();
+        ctx.ellipse(-6, 10, 64, 28, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(-32, 0);
+        ctx.rotate(tailWag);
+        ctx.fillStyle = "#3c7ea8";
+        ctx.beginPath();
+        ctx.moveTo(2, -11);
+        ctx.quadraticCurveTo(-32, -8, -62, -1.5);
+        ctx.quadraticCurveTo(-32, 8, 2, 11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = "#2d6182";
+        ctx.beginPath();
+        ctx.ellipse(-14, -20 + swing * 0.35, 11, 8, 0, 0, Math.PI * 2);
+        ctx.ellipse(16, -21 - swing * 0.35, 12, 8.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(-14, 20 - swing * 0.35, 11, 8, 0, 0, Math.PI * 2);
+        ctx.ellipse(16, 21 + swing * 0.35, 12, 8.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const bodyGrad = ctx.createLinearGradient(-30, -24, 30, 24);
+        bodyGrad.addColorStop(0, "#4792c2");
+        bodyGrad.addColorStop(0.65, "#68b5e8");
+        bodyGrad.addColorStop(1, "#3b7ca6");
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.ellipse(-4, 0, 34, 24, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#5ba6d6";
+        ctx.beginPath();
+        ctx.moveTo(20, -10);
+        ctx.quadraticCurveTo(42, -11, 60, -5);
+        ctx.lineTo(60, 5);
+        ctx.quadraticCurveTo(42, 10, 20, 10);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#76c2f2";
+        ctx.beginPath();
+        ctx.ellipse(63, 0, 9, 6.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#3978a1";
+        ctx.beginPath();
+        ctx.arc(64, 0, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+        drawAlertBadge(dino);
+        drawDinoStaminaBar(dino);
+      }
+
+      function drawRaptor(d) {
+        const napping = d.state === "nap" && Math.hypot(d.vx, d.vy) < 15;
+        const swing = Math.sin(d.stride) * 4;
+        const pouncing = d.state === "pounce";
+        const pounceProgress = pouncing ? clamp(1 - d.stateTimer / 0.28, 0, 1) : 0;
+        const leapTuck = pouncing ? Math.sin(pounceProgress * Math.PI) : 0;
+        const leapHeight = leapTuck * 18;
+        const landing = clamp(d.pounceLandTimer / 0.14, 0, 1);
+        const wag = pouncing
+          ? -0.45 + pounceProgress * 0.75
+          : Math.sin(d.tailPhase) * (d.state === "play" || d.state === "flee" ? 0.45 : 0.14);
+        const open = d.screechTimer > 0 || d.state === "windup" || d.state === "swipe" || pouncing;
+        let head = 0;
+        let reach = 0;
+        if (d.state === "sniff" || d.state === "search") { head = Math.sin(elapsed * 5 + d.role) * 0.5; reach = 3; }
+        else if (d.state === "preen") { head = 2.3 + Math.sin(elapsed * 9) * 0.15; reach = -5; }
+        else if (d.state === "tilt" || d.state === "watch") { head = Math.sin(elapsed * 1.7 + d.role * 2) * 0.45; }
+        else if (d.screechTimer > 0) { head = Math.sin(elapsed * 38) * 0.14; reach = -2; }
+        else if (pouncing) { head = -0.1 - leapTuck * 0.2; reach = 4 + leapTuck * 5; }
+        else if (napping) { head = 2.0; reach = -7; }
+        const winding = d.state === "windup";
+        const swiping = d.state === "swipe";
+        const pounceWindup = winding && d.attackKind === "pounce";
+        const swipeProgress = swiping ? clamp(1 - d.stateTimer / 0.18, 0, 1) : 0;
+        const swipeAge = d.fxKind === "raptorSwipe" ? elapsed - d.fxStart : Infinity;
+
+        // A short, widening claw arc warns of the pack's close-range sweep.
+        if ((winding && !pounceWindup) || swiping) {
+          const locked = swiping || d.stateTimer <= 0.22;
+          const progress = swiping ? 1 : clamp(1 - d.stateTimer / 0.55, 0.15, 1);
+          ctx.save();
+          ctx.translate(d.x, d.y);
+          ctx.rotate(d.aim);
+          ctx.lineCap = "round";
+          ctx.strokeStyle = locked ? "rgba(255, 75, 55, 0.95)" : "rgba(255, 170, 80, 0.8)";
+          for (const radius of [30, 40, 50]) {
+            ctx.lineWidth = locked ? 3.5 : 2.5;
+            ctx.beginPath();
+            ctx.arc(8, 0, radius, -1.25, -1.25 + 2.5 * progress);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        if (swipeAge < 0.2) {
+          ctx.save();
+          ctx.translate(d.x, d.y);
+          ctx.rotate(d.aim);
+          ctx.strokeStyle = `rgba(255, 105, 75, ${0.8 * (1 - swipeAge / 0.2)})`;
+          ctx.lineCap = "round";
+          for (const radius of [30, 40, 50]) {
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(8, 0, radius, -1.25, 1.25);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        const shadowScale = 1 - leapHeight / 60;
+        ctx.save();
+        ctx.translate(d.x, d.y);
+        ctx.rotate(d.facing);
+        ctx.fillStyle = `rgba(0, 0, 0, ${0.34 - leapHeight / 100})`;
+        ctx.beginPath();
+        ctx.ellipse(-6, 6, 30 * shadowScale, 11 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(d.x, d.y - leapHeight);
+        ctx.rotate(d.facing);
+
+        if (winding) ctx.scale(pounceWindup ? 1.08 : 0.9, pounceWindup ? 0.8 : 1.16);
+        else if (pouncing) ctx.scale(1.2 + leapTuck * 0.2, 0.92 - leapTuck * 0.06);
+        else if (landing > 0) ctx.scale(1 + landing * 0.08, 1 - landing * 0.2);
+        else if (swiping) ctx.scale(1 + swipeProgress * 0.08, 1);
+
+        // stiff tail with a feather fan
+        ctx.save();
+        ctx.translate(-12, 0);
+        ctx.rotate(napping ? 1.1 : wag);
+        ctx.fillStyle = "#6d4a92";
+        ctx.beginPath();
+        ctx.moveTo(2, -6);
+        ctx.quadraticCurveTo(-18, -4, -34, -1);
+        ctx.lineTo(-34, 1);
+        ctx.quadraticCurveTo(-18, 4, 2, 6);
+        ctx.fill();
+        ctx.fillStyle = "#c9a3f0";
+        ctx.beginPath();
+        ctx.moveTo(-27, 0);
+        ctx.lineTo(-44, -7);
+        ctx.lineTo(-38, 0);
+        ctx.lineTo(-44, 7);
+        ctx.fill();
+        ctx.restore();
+
+        // legs and sickle claws
+        ctx.strokeStyle = "#f1e6d0";
+        ctx.lineWidth = 1.8;
+        ctx.lineCap = "round";
+        for (const s of [-1, 1]) {
+          const reach = pouncing ? clamp((pounceProgress - 0.62) / 0.38, 0, 1) : 0;
+          const lx = -2 + swing * s - leapTuck * 3 + reach * 4;
+          const footY = s * (11 - leapTuck * 5 + reach * 3);
+          ctx.fillStyle = "#4f336c";
+          ctx.beginPath();
+          ctx.ellipse(lx, footY, 8, 4.2, s * 0.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(lx + 7 + reach * 4, s * (12 - leapTuck * 4 + reach * 3), 3.5, -s * 1.4, s * 0.5, s < 0);
+          ctx.stroke();
+          if (winding || swiping || pouncing) {
+            ctx.beginPath();
+            ctx.moveTo(lx + 8 + reach * 4, footY);
+            ctx.quadraticCurveTo(lx + 20 + reach * 5, s * (22 - leapTuck * 6), lx + 27 + reach * 7, s * (10 + reach * 3));
+            ctx.lineWidth = 3.5;
+            ctx.stroke();
+            ctx.lineWidth = 1.8;
+          }
+        }
+
+        // feathered arms
+        ctx.fillStyle = "#b98ae8";
+        const spread = winding ? (pounceWindup ? 17 : 13) : pouncing ? 10 + leapTuck * 4 : swiping || d.state === "flee" || d.state === "play" ? 8 : 0;
+        for (const s of [-1, 1]) {
+          ctx.beginPath();
+          const armSweep = swiping && s === -1;
+          const shoulderY = armSweep ? s * (7 + swipeProgress * 5) : s * (7 + (pouncing ? leapTuck * 3 : 0));
+          const elbowX = armSweep ? -6 + swipeProgress * 17 : -6 - (pouncing ? leapTuck * 4 : 0);
+          const elbowY = armSweep ? s * (16 - swipeProgress * 12) : s * (16 + spread);
+          const handX = armSweep ? 14 + swipeProgress * 13 : pouncing ? 1 + leapTuck * 18 : 1;
+          const handY = armSweep ? s * (13 - swipeProgress * 22) : s * (12 + spread * 0.5 - (pouncing ? leapTuck * 3 : 0));
+          ctx.moveTo(6, shoulderY);
+          ctx.lineTo(elbowX, elbowY);
+          ctx.lineTo(handX, handY);
+          ctx.lineTo(14, s * (13 + spread * 0.5));
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        const g = ctx.createLinearGradient(-15, -10, 15, 10);
+        g.addColorStop(0, "#7a54a3");
+        g.addColorStop(0.55, "#9d72cc");
+        g.addColorStop(1, "#68468c");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 16, 9.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(45, 22, 68, 0.6)";
+        ctx.lineWidth = 2;
+        for (const sx of [-8, -1, 6]) {
+          ctx.beginPath();
+          ctx.moveTo(sx, -7);
+          ctx.lineTo(sx - 3, 0);
+          ctx.lineTo(sx, 7);
+          ctx.stroke();
+        }
+
+        // neck and head
+        ctx.translate(12, 0);
+        ctx.rotate(head);
+        ctx.translate(reach, 0);
+        ctx.fillStyle = "#9d72cc";
+        ctx.beginPath();
+        ctx.ellipse(3, 0, 8, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#ad82da";
+        ctx.beginPath();
+        ctx.moveTo(6, -6.5);
+        ctx.quadraticCurveTo(14, -6, 23, open ? -5 : -2);
+        ctx.lineTo(23, open ? -2.5 : 2);
+        ctx.lineTo(12, 0);
+        ctx.lineTo(23, open ? 2.5 : 2);
+        ctx.lineTo(23, open ? 5 : 2);
+        ctx.quadraticCurveTo(14, 6, 6, 6.5);
+        ctx.closePath();
+        ctx.fill();
+
+        // crest (alpha wears a red one)
+        ctx.fillStyle = d.role === 0 ? "#ff7a5c" : "#d9bcf7";
+        ctx.beginPath();
+        ctx.moveTo(10, -2.5);
+        ctx.lineTo(d.role === 0 ? -4 : 0, 0);
+        ctx.lineTo(10, 2.5);
+        ctx.fill();
+
+        ctx.fillStyle = winding || swiping || pouncing ? "#ff2d1f" : napping ? "#4f336c" : pack.mode === "hunt" ? "#ffdf4d" : "#ffe8a3";
+        ctx.beginPath();
+        ctx.arc(12, -4, 1.7, 0, Math.PI * 2);
+        ctx.arc(12, 4, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        drawAlertBadge(d);
+        drawDinoStaminaBar(d);
+      }
+
+      function drawTerritories() {
+        ctx.save();
+        if (SHOW_TURF) {
+          for (const t of territories) {
+            ctx.strokeStyle = `rgba(${SPECIES_RGB[t.species]}, 0.6)`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let i = 0; i <= 72; i++) {
+              const a = (i / 72) * Math.PI * 2;
+              const r = edgeRadius(t, a);
+              ctx.lineTo(t.x + Math.cos(a) * r, t.y + Math.sin(a) * r);
+            }
+            ctx.stroke();
+          }
+        }
+
+        // raptor den and claw scratches left as scent marks
+        ctx.fillStyle = "rgba(92, 68, 44, 0.55)";
+        ctx.beginPath();
+        ctx.ellipse(pack.home.x, pack.home.y + 14, 82, 54, 0, 0, Math.PI * 2);
+        ctx.fill();
+        for (const m of scentMarks) drawMark(m);
+        ctx.restore();
+      }
+
+      function drawCallouts() {
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.font = "800 13px Inter, system-ui, sans-serif";
+        for (const c of callouts) {
+          const t = 1 - c.life / c.maxLife;
+          const alpha = clamp(c.life / c.maxLife * 1.6, 0, 1);
+          ctx.fillStyle = `rgba(${c.rgb}, ${alpha})`;
+          ctx.fillText(c.text, c.x, c.y - 10 - t * 14);
+          ctx.lineWidth = 2;
+          for (let i = 0; i < c.rings; i++) {
+            ctx.strokeStyle = `rgba(${c.rgb}, ${alpha * 0.45})`;
+            ctx.beginPath();
+            ctx.arc(c.x, c.y + 30, 22 + i * 17 + t * 60, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Curved, tapered shape along the body: points are [x, halfWidth].
+      function spinoHull(pts, bend) {
+        ctx.beginPath();
+        pts.forEach(([x, w], i) => ctx[i ? "lineTo" : "moveTo"](x, bend(x) - w));
+        for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i][0], bend(pts[i][0]) + pts[i][1]);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      function drawSpinoWarning(d) {
+        if (d.state !== "windup" && d.state !== "swipe") return;
+        const snap = d.state === "windup";
+        const p = clamp(1 - d.windupTime / (snap ? 0.75 : 0.6), 0, 1);
+        const locked = snap ? d.windupTime <= 0.25 : p > 0.55;
+        const color = locked ? "rgba(255, 55, 40, 0.95)" : "rgba(255, 170, 60, 0.85)";
+
+        ctx.save();
+        ctx.translate(d.x, d.y);
+        ctx.rotate(d.aim);
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineCap = "round";
+
+        if (snap) {
+          // Two rows of fangs closing like a giant bite.
+          const gap = 58 - 30 * p;
+          for (const s of [-1, 1]) {
+            ctx.lineWidth = locked ? 4 : 2.5;
+            ctx.beginPath();
+            ctx.moveTo(60, s * gap * 0.7);
+            ctx.quadraticCurveTo(140, s * (gap + 10), 214, s * gap * 0.35);
+            ctx.stroke();
+            for (let x = 78; x <= 190; x += 22) {
+              const y = s * (gap * 0.7 + Math.sin(((x - 60) / 154) * Math.PI) * gap * 0.38);
+              ctx.beginPath();
+              ctx.moveTo(x - 6, y);
+              ctx.lineTo(x + 3, y - s * (9 + 7 * p));
+              ctx.lineTo(x + 8, y);
+              ctx.fill();
+            }
+          }
+        } else {
+          // Three claw arcs sweeping in from one side.
+          const end = -1.5 + 3 * Math.max(0.18, p);
+          [76, 96, 116].forEach((r) => {
+            ctx.lineWidth = locked ? 5 : 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, r, -1.5, end);
+            ctx.stroke();
+          });
+          ctx.globalAlpha = 0.25;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 118, -1.5, 1.5);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawSpino(d) {
+        const move = Math.hypot(d.vx, d.vy);
+        const walk = Math.sin(d.stride) * clamp(move / 60, 0, 1);
+        const age = elapsed - (d.fxStart ?? -9);
+        const fighting = d.state === "fight";
+        const biting = fighting && d.swing > 0.75;
+
+        // neck pull-back / thrust, jaw gape, and claw sweep for each attack
+        let reach = 0;
+        let jaw = 0.02 + Math.max(0, Math.sin(elapsed * 1.7)) * 0.03;
+        let coil = 0;
+        let arm = 0;
+        let armSide = 0;
+        if (d.state === "windup") {
+          const p = clamp(1 - d.windupTime / 0.75, 0, 1);
+          reach = -15 * p;
+          coil = p;
+          jaw = 0.12 + 0.34 * p;
+        } else if (d.state === "lunge") {
+          reach = 24;
+          jaw = 0.4 * clamp(d.lungeTimer / 0.32, 0.15, 1);
+        } else if (d.state === "swipe") {
+          const p = clamp(1 - d.windupTime / 0.6, 0, 1);
+          armSide = -1;
+          arm = -p; // cocks back
+          coil = p * 0.6;
+          jaw = 0.18;
+        } else if (d.fxKind === "swipe" && age < 0.3) {
+          armSide = -1;
+          arm = -1 + 2.4 * clamp(age / 0.12, 0, 1); // whips across
+        } else if (biting) {
+          reach = 16;
+          jaw = 0.3;
+        }
+
+        drawSpinoWarning(d);
+
+        ctx.save();
+        ctx.translate(d.x, d.y);
+        ctx.rotate(d.facing);
+        if (d.state === "windup" || d.state === "swipe") {
+          ctx.translate(Math.sin(elapsed * 60) * coil * 1.4, 0); // tensing shudder
+        }
+
+        // the tail snakes; the body stays planted
+        const bend = (x) => x < -20 ? Math.sin(d.tailPhase + x * 0.045) * (-20 - x) * 0.16 : 0;
+        const tail = [[-92, 1], [-80, 6], [-66, 8], [-52, 7], [-38, 10], [-22, 17], [-4, 20], [14, 18], [26, 12]];
+
+        ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
+        ctx.strokeStyle = "rgba(0, 0, 0, 0)";
+        ctx.save();
+        ctx.translate(-4, 11);
+        spinoHull(tail, bend);
+        ctx.restore();
+
+        // limbs: heavy hind legs, long clawed arms
+        const limb = (hx, hy, kx, ky, fx, fy, width, claw) => {
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.strokeStyle = "#4a3b2a";
+          ctx.lineWidth = width + 3;
+          ctx.beginPath();
+          ctx.moveTo(hx, hy);
+          ctx.lineTo(kx, ky);
+          ctx.lineTo(fx, fy);
+          ctx.stroke();
+          ctx.strokeStyle = "#cdb98f";
+          ctx.lineWidth = width;
+          ctx.stroke();
+          const s = Math.sign(fy);
+          ctx.strokeStyle = "#efe2c4";
+          ctx.lineWidth = 2.6;
+          for (const k of [-1, 0, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(fx + 1, fy + k * 3.5);
+            ctx.quadraticCurveTo(fx + claw, fy + k * 6, fx + claw + 2, fy + k * 6 - s * 6);
+            ctx.stroke();
+          }
+        };
+        for (const s of [-1, 1]) {
+          const step = walk * s * 9;
+          limb(-18, s * 13, -10 + step * 0.5, s * 29, -20 + step, s * 33, 10, 9);
+
+          const sweeping = s === armSide ? arm : 0;
+          const hx = 13;
+          const hy = s * 12;
+          const hand = sweeping < 0
+            ? { x: 30 + sweeping * 30, y: s * (30 - sweeping * 14) }
+            : { x: 30 + sweeping * 17 - step, y: s * (30 - sweeping * 27) };
+          limb(hx, hy, (hx + hand.x) / 2 - 4, s * 29, hand.x, hand.y, 7, sweeping ? 17 : 11);
+        }
+
+        // hide: tail to shoulders
+        const hide = ctx.createLinearGradient(0, -20, 0, 20);
+        hide.addColorStop(0, "#b39d74");
+        hide.addColorStop(0.5, "#eadbb6");
+        hide.addColorStop(1, "#9c865f");
+        ctx.fillStyle = hide;
+        ctx.strokeStyle = "#3b2c1c";
+        ctx.lineWidth = 2;
+        spinoHull(tail, bend);
+
+        // dark tail bands and speckled scales
+        ctx.strokeStyle = "rgba(70, 45, 25, 0.75)";
+        ctx.lineWidth = 4;
+        for (const [x, w] of [[-75, 6], [-61, 6.5], [-47, 6.5], [-33, 11], [-18, 16]]) {
+          ctx.beginPath();
+          ctx.moveTo(x, bend(x) - w);
+          ctx.quadraticCurveTo(x - 5, bend(x), x, bend(x) + w);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "rgba(90, 62, 35, 0.45)";
+        for (let i = 0; i < 22; i++) {
+          const x = -26 + (i % 11) * 4.6;
+          ctx.beginPath();
+          ctx.arc(x, (i < 11 ? -1 : 1) * (11 + (i % 3) * 2.4), 1.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // neck and skull
+        ctx.save();
+        ctx.translate(reach, 0);
+        ctx.fillStyle = hide;
+        ctx.strokeStyle = "#3b2c1c";
+        ctx.lineWidth = 2;
+        spinoHull([[14 - Math.max(0, reach), 12], [28, 9], [38, 8], [46, 11], [52, 10]], () => 0);
+
+        // two halves of a long, hooked crocodile snout
+        for (const s of [-1, 1]) {
+          ctx.save();
+          ctx.translate(48, s * 2);
+          ctx.rotate(s * jaw);
+          ctx.fillStyle = "#7e2b2b"; // mouth lining
+          ctx.beginPath();
+          ctx.moveTo(0, -s * 2);
+          ctx.lineTo(38, -s * 2);
+          ctx.lineTo(0, s * 4);
+          ctx.fill();
+          ctx.fillStyle = "#fff3d2"; // fangs
+          for (let x = 9; x <= 39; x += 5) {
+            const long = x > 32 || x === 14 ? 5.5 : 3.6;
+            ctx.beginPath();
+            ctx.moveTo(x - 2, s);
+            ctx.lineTo(x + 0.5, s - s * long);
+            ctx.lineTo(x + 2, s);
+            ctx.fill();
+          }
+          ctx.fillStyle = "#e3d1a8";
+          ctx.strokeStyle = "#3b2c1c";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(-3, s * 9);
+          ctx.quadraticCurveTo(14, s * 6, 26, s * 4);     // narrow middle
+          ctx.quadraticCurveTo(35, s * 9.5, 42, s * 3.5); // rounded tip
+          ctx.lineTo(43, 0);
+          ctx.lineTo(0, s);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#3b2c1c"; // nostril
+          ctx.beginPath();
+          ctx.ellipse(28, s * 3.2, 2.4, 1.1, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // brow ridges, crest and eyes
+        const angry = ["windup", "lunge", "swipe", "fight", "stalk"].includes(d.state);
+        ctx.fillStyle = "#e2763a";
+        ctx.beginPath();
+        ctx.moveTo(58, 0);
+        ctx.lineTo(45, -3);
+        ctx.lineTo(48, 0);
+        ctx.lineTo(45, 3);
+        ctx.fill();
+        for (const s of [-1, 1]) {
+          ctx.fillStyle = "#6b5436";
+          ctx.beginPath();
+          ctx.ellipse(46, s * 8, 6, 3.8, s * 0.35, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = d.exhausted ? "#a8b5a4" : angry ? "#ff5a2a" : "#ffd23f";
+          ctx.beginPath();
+          ctx.arc(48, s * 8, 2.7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#1a0d05";
+          ctx.fillRect(47.4, s * 8 - 2.2, 1.4, 4.4);
+        }
+        ctx.restore();
+
+        // the sail: a tall ribbed fin leaning to one side, flaring when threatened
+        const flare = 1 + coil * 0.35 + (fighting ? 0.2 : 0);
+        const spines = [[-36, 7], [-27, 18], [-17, 27], [-7, 31], [3, 30], [13, 23], [22, 11]];
+        const fin = ctx.createLinearGradient(0, 2, 0, -31 * flare);
+        fin.addColorStop(0, "#7a0f14");
+        fin.addColorStop(0.55, "#e0232b");
+        fin.addColorStop(1, "#ff6a3d");
+        ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
+        ctx.beginPath();
+        ctx.ellipse(-7, 5, 33, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = fin;
+        ctx.strokeStyle = "#4a1a10";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-44, 1);
+        let px = -44;
+        let py = 1;
+        for (const [x, h] of spines) {
+          const y = -h * flare + 5;
+          ctx.quadraticCurveTo((px + x) / 2, (py + y) / 2 + 5, x, y); // scalloped edge
+          px = x;
+          py = y;
+        }
+        ctx.quadraticCurveTo(28, -4, 30, 1);
+        ctx.quadraticCurveTo(-6, 9, -44, 1);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#fff6e0";
+        for (const [x, h] of spines) {
+          ctx.beginPath();
+          ctx.arc(x, -h * flare + 5, 1.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.lineWidth = 1.6;
+        for (const [x, h] of spines) {
+          ctx.beginPath();
+          ctx.moveTo(x * 0.9 - 2, 3);
+          ctx.lineTo(x, -h * flare + 5);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = "rgba(75, 20, 12, 0.55)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-28, -7 * flare);
+        ctx.quadraticCurveTo(-5, -20 * flare, 16, -8 * flare);
+        ctx.stroke();
+
+        ctx.restore();
+
+        // impact: jaws clack shut, or claws leave streaks
+        if (d.fxKind && age < 0.3) {
+          ctx.save();
+          ctx.translate(d.x, d.y);
+          ctx.rotate(d.aim);
+          ctx.globalAlpha = 1 - age / 0.3;
+          ctx.lineCap = "round";
+          ctx.strokeStyle = "#fff0c8";
+          if (d.fxKind === "bite") {
+            ctx.lineWidth = 3.5;
+            for (let i = 0; i < 8; i++) {
+              const a = (i / 8) * Math.PI * 2 + 0.3;
+              ctx.beginPath();
+              ctx.moveTo(98 + Math.cos(a) * 12, Math.sin(a) * 12);
+              ctx.lineTo(98 + Math.cos(a) * (24 + age * 90), Math.sin(a) * (24 + age * 90));
+              ctx.stroke();
+            }
+          } else {
+            [76, 96, 116].forEach((r, i) => {
+              ctx.lineWidth = 6 - i;
+              ctx.beginPath();
+              ctx.arc(0, 0, r, -1.5 + age * 5, 1.5);
+              ctx.stroke();
+            });
+          }
+          ctx.restore();
+        }
+
+        drawAlertBadge(d);
+        drawDinoStaminaBar(d);
+      }
+
+      function drawPlayerDino() {
+        if (!player.alive) return;
+
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.rotate(player.facing);
+
+        if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0) {
+          ctx.globalAlpha = 0.55;
+        }
+
+        const hop = Math.sin(player.walkCycle) * 2.5;
+        const tailCurl = Math.cos(player.walkCycle * 0.7) * 0.22 + (player.strikeTimer > 0 ? 0.55 : 0);
+
+        ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+        ctx.beginPath();
+        ctx.ellipse(-2, 5, 16, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(-9, 0);
+        ctx.rotate(tailCurl);
+        ctx.fillStyle = "#59b545";
+        ctx.beginPath();
+        ctx.moveTo(1, -4.5);
+        ctx.quadraticCurveTo(-11, -3, -21, 0);
+        ctx.quadraticCurveTo(-11, 3, 1, 4.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = "#3f8c30";
+        ctx.beginPath();
+        ctx.ellipse(-2, -6 + hop, 5, 2.8, 0.2, 0, Math.PI * 2);
+        ctx.ellipse(-2, 6 - hop, 5, 2.8, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        const grad = ctx.createLinearGradient(-10, -7, 12, 7);
+        grad.addColorStop(0, "#75d95b");
+        grad.addColorStop(1, "#9ef075");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 11, 7.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#a8f77e";
+        ctx.beginPath();
+        ctx.ellipse(11, 0, 6.5, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#102112";
+        ctx.beginPath();
+        ctx.arc(12.5, -2.5, 1.5, 0, Math.PI * 2);
+        ctx.arc(12.5, 2.5, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+
+        if (player.hidden) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(155, 242, 119, 0.55)";
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(player.x, player.y, player.radius + 6, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function drawForestGround(viewX, viewY) {
+        const floorGrad = ctx.createLinearGradient(0, 0, width, height);
+        floorGrad.addColorStop(0, "#142619");
+        floorGrad.addColorStop(0.5, "#19301f");
+        floorGrad.addColorStop(1, "#122217");
+        ctx.fillStyle = floorGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        const tile = 160;
+        const startX = Math.floor(viewX / tile) * tile;
+        const startY = Math.floor(viewY / tile) * tile;
+
+        for (let gx = startX; gx < viewX + width + tile; gx += tile) {
+          for (let gy = startY; gy < viewY + height + tile; gy += tile) {
+            const h = hash2D(gx / tile, gy / tile);
+            const sx = gx - viewX;
+            const sy = gy - viewY;
+
+            if (h > 0.45) {
+              ctx.fillStyle = `rgba(53, 107, 54, ${0.08 + h * 0.08})`;
+              ctx.beginPath();
+              ctx.ellipse(sx + tile * 0.5, sy + tile * 0.5, tile * 0.42, tile * 0.28, h * 1.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        ctx.strokeStyle = "rgba(142, 224, 109, 0.22)";
+        ctx.lineWidth = 6;
+        ctx.strokeRect(24 - viewX, 24 - viewY, WORLD_W - 48, WORLD_H - 48);
+      }
+
+      function drawFernPatches(viewX, viewY) {
+        for (const f of fernPatches) {
+          if (
+            f.x + f.r < viewX - 60 ||
+            f.x - f.r > viewX + width + 60 ||
+            f.y + f.r < viewY - 60 ||
+            f.y - f.r > viewY + height + 60
+          ) {
+            continue;
+          }
+
+          ctx.save();
+          ctx.translate(f.x, f.y);
+
+          ctx.fillStyle = "rgba(35, 92, 42, 0.45)";
+          ctx.beginPath();
+          ctx.arc(0, 0, f.r * 0.85, 0, Math.PI * 2);
+          ctx.fill();
+
+          for (let i = 0; i < f.blades; i++) {
+            const ang = (i / f.blades) * Math.PI * 2 + Math.sin(elapsed * 1.6 + i) * 0.05;
+            ctx.save();
+            ctx.rotate(ang);
+            ctx.fillStyle = i % 2 === 0 ? "#3c9e47" : "#4eb856";
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.quadraticCurveTo(f.r * 0.52, -9, f.r * 0.95, 0);
+            ctx.quadraticCurveTo(f.r * 0.52, 9, 0, 0);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          ctx.restore();
+        }
+      }
+
+      function drawFoods(viewX, viewY) {
+        for (const f of foods) {
+          if (
+            f.x < viewX - 40 ||
+            f.x > viewX + width + 40 ||
+            f.y < viewY - 40 ||
+            f.y > viewY + height + 40
+          ) {
+            continue;
+          }
+          const bob = Math.sin(elapsed * 4 + f.phase) * 3;
+          ctx.save();
+          ctx.translate(f.x, f.y + bob);
+
+          if (f.type === "berry") {
+            ctx.fillStyle = "rgba(255, 107, 139, 0.22)";
+            ctx.beginPath();
+            ctx.arc(0, 0, 13, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#ff5c7c";
+            ctx.beginPath();
+            ctx.arc(-3, 1, 5.5, 0, Math.PI * 2);
+            ctx.arc(3.5, -1, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#7be063";
+            ctx.beginPath();
+            ctx.ellipse(1, -6, 4, 2, -0.5, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = "rgba(255, 225, 125, 0.24)";
+            ctx.beginPath();
+            ctx.arc(0, 0, 14, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "rgba(235, 250, 255, 0.65)";
+            ctx.beginPath();
+            ctx.ellipse(-4, -4, 6, 2.3, -0.4, 0, Math.PI * 2);
+            ctx.ellipse(-4, 4, 6, 2.3, 0.4, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#ffd166";
+            ctx.beginPath();
+            ctx.ellipse(1, 0, 7, 2.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+      }
+
+      function drawTrunksAndBoulders() {
+        const offscreen = (o) =>
+          o.x + o.r * 1.5 < camX - 40 || o.x - o.r * 1.5 > camX + width + 40 ||
+          o.y + o.r * 1.5 < camY - 40 || o.y - o.r * 1.5 > camY + height + 40;
+
+        for (const b of boulders) {
+          if (offscreen(b)) continue;
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          ctx.rotate(b.rot);
+          ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+          ctx.beginPath();
+          ctx.ellipse(3, 6, b.r * 1.05, b.r * 0.85, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          const rockGrad = ctx.createRadialGradient(-b.r * 0.25, -b.r * 0.25, 4, 0, 0, b.r);
+          rockGrad.addColorStop(0, "#6f7d72");
+          rockGrad.addColorStop(1, "#3b453e");
+          ctx.fillStyle = rockGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        for (const t of trunks) {
+          if (offscreen(t)) continue;
+          ctx.save();
+          ctx.translate(t.x, t.y);
+
+          ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+          ctx.beginPath();
+          ctx.arc(8, 10, t.r * 1.08, 0, Math.PI * 2);
+          ctx.fill();
+
+          const barkGrad = ctx.createRadialGradient(-t.r * 0.3, -t.r * 0.3, 6, 0, 0, t.r);
+          barkGrad.addColorStop(0, "#6e472b");
+          barkGrad.addColorStop(0.75, "#4a2e1b");
+          barkGrad.addColorStop(1, "#2d1b0f");
+          ctx.fillStyle = barkGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, t.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = `hsla(${t.hue}, 52%, 34%, 0.72)`;
+          ctx.beginPath();
+          ctx.arc(-t.r * 0.12, -t.r * 0.12, t.r * 0.68, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        }
+      }
+
+      function drawCanopyOverlay(viewX, viewY) {
+        for (const t of trunks) {
+          const sx = t.x - viewX;
+          const sy = t.y - viewY;
+          if (sx + t.canopyR < 0 || sx - t.canopyR > width || sy + t.canopyR < 0 || sy - t.canopyR > height) {
+            continue;
+          }
+          const grad = ctx.createRadialGradient(sx, sy, t.r * 0.6, sx, sy, t.canopyR);
+          grad.addColorStop(0, "rgba(8, 22, 12, 0.24)");
+          grad.addColorStop(0.75, "rgba(12, 34, 18, 0.10)");
+          grad.addColorStop(1, "rgba(12, 34, 18, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(sx, sy, t.canopyR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const vig = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.5,
+          Math.min(width, height) * 0.34,
+          width * 0.5,
+          height * 0.5,
+          Math.max(width, height) * 0.75
+        );
+        vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+        vig.addColorStop(1, "rgba(3, 8, 5, 0.52)");
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      function drawMinimap() {
+        const mw = Math.round(Math.min(200, Math.max(120, width * 0.2)));
+        const mh = Math.round(mw * WORLD_H / WORLD_W);
+        const pad = width < 640 ? 8 : 16;
+        const mx = width - mw - pad;
+        // With touch buttons on, sit under the HUD so they don't overlap.
+        const hudBottom = document.querySelector(".top-hud").getBoundingClientRect().bottom;
+        const my = mobileSupport ? hudBottom + 8 : height - mh - pad;
+
+        ctx.save();
+        ctx.fillStyle = "rgba(10, 20, 13, 0.78)";
+        ctx.strokeStyle = "rgba(154, 214, 134, 0.25)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(mx, my, mw, mh, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        const sx = mw / WORLD_W;
+        const sy = mh / WORLD_H;
+
+        ctx.fillStyle = "rgba(95, 209, 102, 0.35)";
+        for (const f of fernPatches) {
+          ctx.beginPath();
+          ctx.arc(mx + f.x * sx, my + f.y * sy, 1.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        for (const d of dinos) {
+          ctx.fillStyle = d.exhausted
+            ? "#9eb498"
+            : d.species === "raptor"
+            ? "#c9a3f0"
+            : d.species === "spinosaurus"
+            ? "#eadbb6"
+            : d.species === "rex"
+            ? "#f05a4f"
+            : d.species === "triceratops"
+            ? "#f5b942"
+            : "#68b5e8";
+          ctx.beginPath();
+          ctx.arc(mx + d.x * sx, my + d.y * sy, d.species === "brachiosaurus" || d.species === "spinosaurus" ? 4 : d.species === "raptor" ? 2.4 : 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        for (const d of dinos) {
+          if (d.state !== "fight") continue;
+          ctx.strokeStyle = "#ff9b45";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(mx + d.x * sx, my + d.y * sy, 6 + Math.sin(elapsed * 8) * 2, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        if (player.alive) {
+          ctx.fillStyle = "#b7ff8a";
+          ctx.beginPath();
+          ctx.arc(mx + player.x * sx, my + player.y * sy, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      function update(dt) {
+        if (gameState !== "playing") return;
+
+        elapsed += dt;
+        updatePlayer(dt);
+        updatePack(dt);
+        updateRivalries(dt);
+
+        for (let i = callouts.length - 1; i >= 0; i--) {
+          callouts[i].life -= dt;
+          if (callouts[i].life <= 0) callouts.splice(i, 1);
+        }
+
+        for (const d of dinos) {
+          if (gameState !== "playing") break;
+          updateSmartDino(d, dt);
+        }
+
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          const r = ripples[i];
+          r.r += 140 * dt;
+          r.alpha *= 1 - 2.4 * dt;
+          if (r.r >= r.maxR || r.alpha <= 0.01) {
+            ripples.splice(i, 1);
+          }
+        }
+
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          const sw = shockwaves[i];
+          sw.radius += 340 * dt;
+          sw.alpha *= 1 - 5.5 * dt;
+          if (sw.radius >= sw.maxRadius || sw.alpha <= 0.02) {
+            shockwaves.splice(i, 1);
+          }
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= 0.92;
+          p.vy *= 0.92;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        if (screenShake > 0) {
+          screenShake = Math.max(0, screenShake - 28 * dt);
+        }
+
+        const targetCamX = clamp(player.x + player.vx * 0.18 - width * 0.5, 0, Math.max(0, WORLD_W - width));
+        const targetCamY = clamp(player.y + player.vy * 0.18 - height * 0.5, 0, Math.max(0, WORLD_H - height));
+        camX = lerp(camX, targetCamX, 1 - Math.exp(-8.5 * dt));
+        camY = lerp(camY, targetCamY, 1 - Math.exp(-8.5 * dt));
+
+        const hpPct = (player.hp / player.maxHp) * 100;
+        const stamPct = (player.stamina / player.maxStamina) * 100;
+        const strikeReady = clamp(1 - player.strikeCooldown / player.strikeMaxCooldown, 0, 1);
+
+        hpBar.style.width = `${hpPct}%`;
+        hpBar.style.background = player.hp > 45 ? "#8ee06d" : player.hp > 22 ? "#f5b942" : "#f05a4f";
+        hpText.textContent = String(Math.ceil(player.hp));
+
+        staminaBar.style.width = `${stamPct}%`;
+        stamText.textContent = String(Math.round(player.stamina));
+
+        strikeBar.style.width = `${strikeReady * 100}%`;
+        strikeBar.style.background = strikeReady >= 0.99 ? "#f5b942" : "#7f8f7c";
+        strikeText.textContent = strikeReady >= 0.99 ? "RDY" : "...";
+
+        timeVal.textContent = `${elapsed.toFixed(1)}s`;
+        foodVal.textContent = String(player.foodCount);
+        deflectVal.textContent = String(player.deflectCount);
+
+        const zone = territories.filter(t => inTerritory(t, player.x, player.y))
+          .sort((a, b) => dist(a.x, a.y, player.x, player.y) - dist(b.x, b.y, player.x, player.y))[0];
+        zoneVal.textContent = zone ? SPECIES_LABEL[zone.species] : "Neutral";
+        zoneVal.style.color = zone ? `rgb(${SPECIES_RGB[zone.species]})` : "";
+        const near = dinos.reduce((a, b) =>
+          dist(player.x, player.y, b.x, b.y) < dist(player.x, player.y, a.x, a.y) ? b : a);
+        const group = dinos.filter(d => d.home === near.home);
+        const stam = Math.round(group.reduce((s, d) => s + d.stamina / d.maxStamina, 0) / group.length * 100);
+        const mood = near.species === "raptor"
+          ? group.some(d => d.state === "fight") ? "Fighting" : { calm: "Calm", watch: "Watching", hunt: "Hunting!", search: "Searching" }[pack.mode]
+          : near.state === "fight" ? "Fighting" : near.state[0].toUpperCase() + near.state.slice(1);
+        packVal.previousElementSibling.textContent = SPECIES_LABEL[near.species];
+        packVal.textContent = `${mood} · ${stam}%`;
+        packVal.style.color = `rgb(${SPECIES_RGB[near.species]})`;
+      }
+
+      function render() {
+        const shakeX = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+        const shakeY = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+        const viewX = camX + shakeX;
+        const viewY = camY + shakeY;
+
+        drawForestGround(viewX, viewY);
+
+        ctx.save();
+        ctx.translate(-viewX, -viewY);
+
+        drawTerritories();
+
+        for (const r of ripples) {
+          ctx.strokeStyle = `rgba(224, 240, 198, ${r.alpha})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        drawFernPatches(viewX, viewY);
+        drawFoods(viewX, viewY);
+        drawPlayerDino();
+
+        for (const sw of shockwaves) {
+          ctx.save();
+          ctx.strokeStyle = `rgba(${sw.color}, ${sw.alpha})`;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, sw.radius, sw.angle - 0.9, sw.angle + 0.9);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const sortedDinos = [...dinos].sort((a, b) => a.y - b.y);
+        for (const d of sortedDinos) {
+          if (d.species === "rex") drawRex(d);
+          else if (d.species === "triceratops") drawTriceratops(d);
+          else if (d.species === "raptor") drawRaptor(d);
+          else if (d.species === "spinosaurus") drawSpino(d);
+          else drawBrachiosaurus(d);
+        }
+
+        drawTrunksAndBoulders();
+
+        for (const p of particles) {
+          ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        drawCallouts();
+
+        ctx.restore();
+
+        drawCanopyOverlay(viewX, viewY);
+        if (gameState === "playing") {
+          drawMinimap();
+        }
+      }
+
+      function endGame(dinoName, reason) {
+        gameState = "gameover";
+        updateTouchControlsVisibility();
+        if (elapsed > bestTime) {
+          bestTime = elapsed;
+          localStorage.setItem("ferns_giants_best", bestTime.toFixed(1));
+          bestVal.textContent = `${bestTime.toFixed(1)}s`;
+        }
+        deathTitle.textContent = `Outmatched by ${dinoName}`;
+        requestAnimationFrame(fitCards);
+        deathReason.textContent = reason;
+        goTime.textContent = `${elapsed.toFixed(1)}s`;
+        goBest.textContent = `${bestTime.toFixed(1)}s`;
+        goCombo.textContent = `${player.deflectCount} / ${player.foodCount}`;
+        gameOverOverlay.classList.remove("hidden");
+      }
+
+      function startGame() {
+        resetGame();
+        gameState = "playing";
+        startOverlay.classList.add("hidden");
+        gameOverOverlay.classList.add("hidden");
+        updateTouchControlsVisibility();
+      }
+
+      // Shrink a menu card to fit the screen instead of scrolling it.
+      function fitCards() {
+        for (const card of document.querySelectorAll(".card")) {
+          const s = Math.min(1, (window.innerHeight - 16) / card.offsetHeight);
+          card.style.transform = `scale(${s})`;
+        }
+      }
+      window.addEventListener("resize", fitCards);
+      fitCards();
+
+      startBtn.addEventListener("click", () => startBtn.blur());
+      restartBtn.addEventListener("click", () => restartBtn.blur());
+      startBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+
+      resetGame();
+      camX = clamp(player.x - width * 0.5, 0, Math.max(0, WORLD_W - width));
+      camY = clamp(player.y - height * 0.5, 0, Math.max(0, WORLD_H - height));
+
+      // ================= INJURY & EXHAUSTION =================
+      const HURT = {};
+      function resetHurt() {
+        Object.assign(HURT, {
+          last: 0, gait: 0, limp: 0, hop: 0, winded: false, stumble: 0, adrenaline: 0, rush: false,
+          rest: 0, dripTimer: 0, drops: [], phantoms: [], phantomTimer: 2, beat: 0, puffs: [], note: "", noteTime: 0
+        });
+        canvas.style.filter = "";
+      }
+      resetHurt();
+
+      // 0 = fine, 1 = as bad as it gets
+      const pain = () => clamp((60 - player.hp) / 50, 0, 1);
+      const fatigue = () => clamp((40 - player.stamina) / 40, 0, 1);
+      const hurtNote = (text) => { HURT.note = text; HURT.noteTime = 1.4; };
+
+      // ---- actions get unreliable ----
+      const soundDash = tryDash;
+      tryDash = function () {
+        if (HURT.winded) return hurtNote("Too winded to dash");
+        const ready = player.dashCooldown <= 0 && player.stamina >= 26;
+        if (!ready) return;
+        if (player.hp < 30 && HURT.adrenaline <= 0 && Math.random() < 0.3) {
+          player.stamina -= 14;
+          player.dashCooldown = 0.6;
+          HURT.stumble = 0.55;
+          return hurtNote("Your leg buckles!");
+        }
+        soundDash();
+        player.dashCooldown *= 1 + pain() * 0.8;
+        player.stamina = Math.max(0, player.stamina - pain() * 10);
+      };
+
+      const soundStrike = tryKnockStrike;
+      tryKnockStrike = function (aim) {
+        if (HURT.winded) return hurtNote("Too winded to strike");
+        const before = player.strikeCooldown;
+        soundStrike(aim);
+        if (player.strikeCooldown > before) player.strikeCooldown *= 1 + pain() * 0.7;
+      };
+
+      // ---- the body ----
+      function updateHurt(dt, px, py, hpBefore, staminaBefore) {
+        const p = pain();
+        HURT.noteTime = Math.max(0, HURT.noteTime - dt);
+        HURT.stumble = Math.max(0, HURT.stumble - dt);
+        HURT.adrenaline = Math.max(0, HURT.adrenaline - dt);
+
+        // a bad hit triggers one burst of adrenaline, until you heal again
+        if (player.hp < hpBefore && player.hp < 35 && !HURT.rush) {
+          HURT.rush = true;
+          HURT.adrenaline = 2.5;
+          hurtNote("Adrenaline!");
+        }
+        if (player.hp > 55) HURT.rush = false;
+
+        if (!HURT.winded && player.stamina < 9) {
+          HURT.winded = true;
+          hurtNote("Winded! Catch your breath");
+        } else if (HURT.winded && player.stamina > 34) HURT.winded = false;
+
+        // hurt animals recover their breath slowly
+        const gain = player.stamina - staminaBefore;
+        if (gain > 0 && gain < 2) player.stamina -= gain * p * 0.45;
+
+        const dx = player.x - px;
+        const dy = player.y - py;
+        const moving = Math.hypot(dx, dy) > 0.4;
+        const numb = HURT.adrenaline > 0;
+        HURT.limp = numb ? 0 : p;
+
+        if (moving) HURT.gait += dt * (8 + 3 * (1 - p));
+        // one good leg: a fast push, then a slow, careful touch-down on the bad one
+        const step = Math.sin(HURT.gait);
+        HURT.hop = moving ? Math.max(0, step) * 11 * HURT.limp : 0;
+
+        if (moving && player.dashTimer <= 0) {
+          let speed = 1 - HURT.limp * (step > 0 ? 0.15 : 0.62);
+          if (HURT.winded) speed *= 0.68;
+          if (HURT.stumble > 0) speed *= 0.2;
+          if (numb) speed = 1.12;
+          player.x = px + dx * speed;
+          player.y = py + dy * speed;
+
+          const trip = (player.hp < 30 ? 0.16 : 0) + (HURT.winded ? 0.14 : 0);
+          if (!numb && HURT.stumble <= 0 && Math.random() < trip * dt) {
+            HURT.stumble = 0.45;
+            screenShake = Math.max(screenShake, 6);
+            hurtNote("You stumble");
+          }
+        }
+
+        // lie low in the ferns to lick your wounds (only gets you to 40 HP)
+        HURT.rest = !moving && player.hidden && player.hp < 40 ? HURT.rest + dt : 0;
+        if (HURT.rest > 1.5) {
+          player.hp = Math.min(40, player.hp + 2 * dt);
+          if (HURT.noteTime <= 0) hurtNote("Licking your wounds...");
+        }
+
+        // bleeding leaves a trail, and hunters can smell it
+        HURT.dripTimer -= dt;
+        if (player.hp < 45 && HURT.dripTimer <= 0) {
+          HURT.dripTimer = moving ? 0.22 : 0.8;
+          HURT.drops.push({ x: player.x + (Math.random() - 0.5) * 12, y: player.y + (Math.random() - 0.5) * 12,
+            r: 1.5 + Math.random() * 2 + p, life: 14 });
+          for (const d of dinos) {
+            if (d.species !== "rex" && d.species !== "spinosaurus") continue;
+            if (d.exhausted || dist(d.x, d.y, player.x, player.y) > 430) continue;
+            d.suspicion = Math.max(d.suspicion, 42);
+            d.lastKnownX = player.x;
+            d.lastKnownY = player.y;
+          }
+        }
+        for (const drop of HURT.drops) drop.life -= dt;
+        HURT.drops = HURT.drops.filter((drop) => drop.life > 0).slice(-90);
+
+        // panting
+        const tired = HURT.winded ? 1 : fatigue();
+        if (tired > 0.35 && Math.random() < dt * 5 * tired) {
+          HURT.puffs.push({ x: player.x + Math.cos(player.facing) * 18, y: player.y + Math.sin(player.facing) * 18,
+            vx: Math.cos(player.facing) * 22, vy: Math.sin(player.facing) * 22 - 8, life: 0.7 });
+        }
+        for (const f of HURT.puffs) { f.x += f.vx * dt; f.y += f.vy * dt; f.life -= dt; }
+        HURT.puffs = HURT.puffs.filter((f) => f.life > 0);
+
+        updatePhantoms(dt);
+
+        const before = HURT.beat;
+        HURT.beat = (HURT.beat + dt * (1 + p * 1.3)) % 1;
+        if (p > 0.5 && HURT.beat < before) playSound("heartbeat", player.x, player.y);
+      }
+
+      // ---- things that might not be there ----
+      // Timing: eyes usually take about 200 ms to jump to something that appears off-centre.
+      // Each shape pops in fast and is gone just as you go to look at it.
+      function updatePhantoms(dt) {
+        const scare = Math.max(clamp((50 - player.hp) / 40, 0, 1), HURT.winded ? 0.45 : 0);
+        HURT.phantomTimer -= dt;
+        if (scare > 0 && HURT.phantomTimer <= 0) {
+          HURT.phantomTimer = 4.5 - scare * 3 + Math.random() * 3; // irregular, so you can't predict it
+          const kinds = ["raptor", "raptor", "rex", "spino", "eyes"];
+          const side = Math.random() < 0.5 ? -1 : 1;
+          const life = 0.2 + Math.random() * 0.1;
+          HURT.phantoms.push({
+            kind: kinds[Math.floor(Math.random() * kinds.length)],
+            // well off-centre but still in the lit part of the screen
+            x: width * (0.5 + side * (0.36 + Math.random() * 0.09)),
+            y: height * (0.3 + Math.random() * 0.45),
+            flip: -side, drift: (Math.random() - 0.5) * 90, life, max: life
+          });
+          playSound("phantom", player.x, player.y);
+        }
+        for (const g of HURT.phantoms) g.life -= dt;
+        HURT.phantoms = HURT.phantoms.filter((g) => g.life > 0);
+      }
+
+      function drawPhantom(g) {
+        const age = g.max - g.life;
+        const size = clamp(Math.min(width, height) / 620, 0.65, 1.5);
+        ctx.save();
+        ctx.translate(g.x, g.y + g.drift * age);
+        ctx.scale(g.flip * size, size); // always facing you
+        ctx.globalAlpha = 0.93 * Math.min(1, age / 0.04, g.life / 0.035);
+        ctx.fillStyle = "#000";
+        ctx.strokeStyle = "#000";
+        ctx.shadowColor = "#000";
+        ctx.shadowBlur = 18;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        const shape = (d) => ctx.fill(new Path2D(d));
+        let eye = [20, -38];
+        if (g.kind === "raptor") {
+          // crouched side view: stiff tail, S-neck, open jaws, raised claw
+          shape("M-120 2 L-40 -14 Q-12 -30 8 -24 Q14 -52 32 -54 L72 -40 L44 -36 L68 -26 L34 -26 Q28 -6 16 4 L32 22 L22 28 L12 16 L-2 8 L8 36 L22 52 L0 50 L-12 22 Q-30 16 -44 0 Z");
+          eye = [38, -45];
+        } else if (g.kind === "rex") {
+          shape("M-110 -70 Q-30 -96 40 -62 L96 -40 Q104 -24 88 -18 L72 -6 L66 -18 L52 -2 L46 -16 L30 0 L24 -10 L6 4 L84 16 Q70 40 30 38 Q-20 40 -40 80 L-110 80 Z");
+          eye = [30, -50];
+        } else if (g.kind === "spino") {
+          shape("M-120 0 Q-100 -86 -50 -96 Q0 -86 20 -28 Q45 -36 60 -30 L130 -14 Q138 -2 122 0 L112 -5 L104 5 L96 -4 L88 6 L80 -2 L72 8 L64 0 L52 12 L118 18 Q80 30 30 24 L10 50 L-6 48 L2 22 L-70 20 L-120 40 Z");
+          eye = [50, -18];
+        }
+        ctx.shadowColor = "#ffcc33";
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = "#ffdc55";
+        for (const dx of g.kind === "eyes" ? [-13, 15] : [0]) {
+          ctx.beginPath();
+          ctx.ellipse(g.kind === "eyes" ? dx : eye[0], g.kind === "eyes" ? 0 : eye[1], 5.5, 3, -0.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // ---- how you look ----
+      const healthyDraw = drawPlayerDino;
+      drawPlayerDino = function () {
+        if (!player.alive) return;
+        ctx.save();
+        ctx.fillStyle = "#8d1f1a";
+        for (const drop of HURT.drops) {
+          ctx.globalAlpha = Math.min(0.8, drop.life / 5);
+          ctx.beginPath();
+          ctx.arc(drop.x, drop.y, drop.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = "#000";
+        ctx.beginPath();
+        ctx.ellipse(player.x, player.y + 6, 15 - HURT.hop * 0.4, 7 - HURT.hop * 0.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        const tired = HURT.winded ? 1 : fatigue();
+        const breath = 1 + Math.sin(elapsed * (7 + tired * 8)) * 0.11 * tired;
+        ctx.save();
+        ctx.translate(player.x, player.y - HURT.hop);
+        ctx.rotate(Math.sin(HURT.gait) * 0.28 * HURT.limp + (HURT.stumble > 0 ? Math.sin(elapsed * 30) * 0.35 : 0));
+        const low = HURT.rest > 1.5 || HURT.stumble > 0 ? 0.82 : 1;
+        ctx.scale(low * (1 + HURT.hop * 0.012), low * breath);
+        ctx.translate(-player.x, -player.y);
+        healthyDraw();
+        ctx.restore();
+
+        // the injured leg, held up off the ground
+        if (HURT.limp > 0.2) {
+          ctx.save();
+          ctx.translate(player.x, player.y - HURT.hop);
+          ctx.rotate(player.facing);
+          ctx.strokeStyle = "#d9372b";
+          ctx.lineWidth = 2.5;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(-3, 6);
+          ctx.lineTo(-9, 11);
+          ctx.lineTo(-13, 9);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.save();
+        for (const f of HURT.puffs) {
+          ctx.fillStyle = `rgba(225, 240, 235, ${f.life * 0.55})`;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, 2.5 + (0.7 - f.life) * 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      };
+
+      // ---- how you see ----
+      function drawHurtScreen() {
+        const p = pain();
+        const tired = HURT.winded ? 1 : fatigue();
+        const grey = (p * 0.7).toFixed(1);
+        const blur = (p > 0.6 ? (p - 0.6) * 2.5 : 0) + (HURT.winded ? 0.6 : 0);
+        const filter = p > 0 || blur > 0 ? `grayscale(${grey}) blur(${blur.toFixed(1)}px)` : "";
+        if (canvas.style.filter !== filter) canvas.style.filter = filter;
+
+        // double vision when badly hurt
+        if (p > 0.65) {
+          const sway = Math.sin(elapsed * 2.3) * 14 * p;
+          ctx.save();
+          ctx.globalAlpha = 0.22;
+          ctx.drawImage(canvas, sway, Math.cos(elapsed * 1.7) * 6);
+          ctx.restore();
+        }
+
+        // tunnel vision that throbs with your heartbeat
+        const thump = Math.max(0, 1 - HURT.beat * 5) + Math.max(0, 1 - Math.abs(HURT.beat - 0.28) * 8) * 0.6;
+        const strength = Math.max(p, tired * 0.7);
+        if (strength > 0) {
+          const inner = Math.min(width, height) * (0.55 - strength * 0.34 - thump * p * 0.05);
+          const v = ctx.createRadialGradient(width / 2, height / 2, inner, width / 2, height / 2, Math.hypot(width, height) * 0.55);
+          v.addColorStop(0, "rgba(0, 0, 0, 0)");
+          const red = Math.round(p * (60 + thump * 110));
+          v.addColorStop(0.65, `rgba(${red}, 0, 0, ${strength * 0.55})`);
+          v.addColorStop(1, `rgba(${Math.round(red * 0.5)}, 0, 0, ${0.5 + strength * 0.45})`);
+          ctx.fillStyle = v;
+          ctx.fillRect(0, 0, width, height);
+        }
+
+        for (const g of HURT.phantoms) drawPhantom(g);
+
+        const states = [p > 0.7 ? "BADLY WOUNDED" : p > 0.1 ? "LIMPING" : "",
+          player.hp < 45 ? "BLEEDING" : "", HURT.winded ? "WINDED" : ""].filter(Boolean).join("  •  ");
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.font = "800 13px Inter, system-ui, sans-serif";
+        const y = height - (mobileSupport ? 165 : 26);
+        ctx.fillStyle = "#ff8a7a";
+        if (states) ctx.fillText(states, width / 2, y);
+        if (HURT.noteTime > 0) {
+          ctx.fillStyle = `rgba(255, 236, 200, ${Math.min(1, HURT.noteTime * 2)})`;
+          ctx.fillText(HURT.note, width / 2, y - 20);
+        }
+        ctx.restore();
+      }
+
+      // ---- hook into the game loop ----
+      const healthyUpdate = update;
+      update = function (dt) {
+        if (gameState !== "playing") return healthyUpdate(dt);
+        if (elapsed < HURT.last || elapsed === 0) resetHurt();
+        const px = player.x;
+        const py = player.y;
+        const hp = player.hp;
+        const stamina = player.stamina;
+        healthyUpdate(dt);
+        updateHurt(dt, px, py, hp, stamina);
+        HURT.last = elapsed;
+      };
+
+      const healthyRender = render;
+      render = function () {
+        healthyRender();
+        if (gameState === "playing") drawHurtScreen();
+        else if (canvas.style.filter) canvas.style.filter = "";
+      };
+      // =============== END INJURY & EXHAUSTION ===============
+
+      // ================= CONTROLLER, PAUSE & HIT FEEDBACK =================
+      let paused = false;
+      let padIndex = null;
+      let padHeld = {};
+      let hits = [];
+
+      const activePad = () => (navigator.getGamepads ? [...navigator.getGamepads()].find((p) => p && p.connected) : null);
+      function rumble(ms, strong, weak) {
+        const motor = activePad()?.vibrationActuator;
+        motor?.playEffect?.("dual-rumble", { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch(() => {});
+      }
+
+      function setPaused(value) {
+        if (gameState !== "playing") value = false;
+        paused = value;
+        if (paused) { screenShake = 0; keys.clear(); }
+      }
+      window.addEventListener("keydown", (e) => {
+        if ((e.code === "Escape" || e.code === "KeyP") && !e.repeat) setPaused(!paused);
+      });
+      document.addEventListener("visibilitychange", () => { if (document.hidden) setPaused(true); });
+
+      // Left stick moves. A = dash, X or RT = strike, Start = pause.
+      function pollPad() {
+        const pad = activePad();
+        padX = padY = 0;
+        if (!pad) return;
+        const pressed = (i) => Boolean(pad.buttons[i]?.pressed);
+        const tapped = (i) => pressed(i) && !padHeld[i];
+        const x = pad.axes[0] || 0;
+        const y = pad.axes[1] || 0;
+        if (Math.hypot(x, y) > 0.2) { padX = x; padY = y; }
+        if (pressed(12)) padY = -1;
+        if (pressed(13)) padY = 1;
+        if (pressed(14)) padX = -1;
+        if (pressed(15)) padX = 1;
+
+        if (gameState !== "playing") {
+          if (tapped(0) || tapped(9)) startGame();
+        } else {
+          if (tapped(9)) setPaused(!paused);
+          if (tapped(0)) tryDash();
+          if (tapped(2) || tapped(7)) tryKnockStrike();
+        }
+        padHeld = Object.fromEntries(pad.buttons.map((b, i) => [i, b.pressed]));
+      }
+
+      const freeDash = tryDash;
+      tryDash = function () { if (!paused) freeDash(); };
+      const freeStrike = tryKnockStrike;
+      tryKnockStrike = function (aim) { if (!paused) freeStrike(aim); };
+
+      // show which way a hit came from
+      const plainDamage = damagePlayer;
+      damagePlayer = function (amount, source, reason) {
+        const before = player.hp;
+        plainDamage(amount, source, reason);
+        if (player.hp < before) {
+          hits.push({ angle: Math.atan2(source.y - player.y, source.x - player.x), life: 1.1 });
+          rumble(260, 1, 0.6);
+        }
+      };
+
+      const liveUpdate = update;
+      update = function (dt) {
+        pollPad();
+        if (gameState !== "playing") { paused = false; hits = []; return liveUpdate(dt); }
+        if (paused) return;
+        const beat = HURT.beat;
+        liveUpdate(dt);
+        if (player.hp < 35 && HURT.beat < beat) rumble(110, 0.45, 0.2);
+        for (const h of hits) h.life -= dt;
+        hits = hits.filter((h) => h.life > 0);
+      };
+
+      const liveRender = render;
+      render = function () {
+        liveRender();
+        if (gameState !== "playing") return;
+        ctx.save();
+        ctx.lineCap = "round";
+        for (const h of hits) {
+          ctx.strokeStyle = `rgba(255, 50, 40, ${Math.min(0.9, h.life)})`;
+          ctx.lineWidth = 9;
+          ctx.beginPath();
+          ctx.arc(player.x - camX, player.y - camY, 74, h.angle - 0.4, h.angle + 0.4);
+          ctx.stroke();
+        }
+        if (paused) {
+          ctx.fillStyle = "rgba(4, 9, 6, 0.75)";
+          ctx.fillRect(0, 0, width, height);
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#eef6ea";
+          ctx.font = "800 34px Inter, system-ui, sans-serif";
+          ctx.fillText("PAUSED", width / 2, height / 2);
+          ctx.font = "600 13px Inter, system-ui, sans-serif";
+          ctx.fillStyle = "#9eb498";
+          ctx.fillText("Esc / P / Start to resume", width / 2, height / 2 + 28);
+        }
+        ctx.restore();
+      };
+      // =============== END CONTROLLER, PAUSE & HIT FEEDBACK ===============
+
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
