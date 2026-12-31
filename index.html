@@ -3651,8 +3651,11 @@
         drawDinoStaminaBar(d);
       }
 
-      function drawPlayerDino() {
+      function drawPlayerDino(limbs) {
         if (!player.alive) return;
+
+        // healthy limbs keep their own colour; hurt ones turn orange, broken ones red
+        const tint = (part, healthy) => !limbs || limbs[part] >= 66 ? healthy : limbs[part] >= 33 ? "#e8a735" : "#d9372b";
 
         ctx.save();
         ctx.translate(player.x, player.y);
@@ -3673,7 +3676,7 @@
         ctx.save();
         ctx.translate(-9, 0);
         ctx.rotate(tailCurl);
-        ctx.fillStyle = "#59b545";
+        ctx.fillStyle = tint("tail", "#59b545");
         ctx.beginPath();
         ctx.moveTo(1, -4.5);
         ctx.quadraticCurveTo(-11, -3, -21, 0);
@@ -3682,21 +3685,34 @@
         ctx.fill();
         ctx.restore();
 
-        ctx.fillStyle = "#3f8c30";
+        ctx.fillStyle = tint("lLeg", "#3f8c30");
         ctx.beginPath();
-        ctx.ellipse(-2, -6 + hop, 5, 2.8, 0.2, 0, Math.PI * 2);
-        ctx.ellipse(-2, 6 - hop, 5, 2.8, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(-2, -6 + hop - (limbs && limbs.lLeg < 66 ? 2.5 : 0), 5, 2.8, 0.2, 0, Math.PI * 2);
         ctx.fill();
+        ctx.fillStyle = tint("rLeg", "#3f8c30");
+        ctx.beginPath();
+        ctx.ellipse(-2, 6 - hop + (limbs && limbs.rLeg < 66 ? 2.5 : 0), 5, 2.8, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // little arms: they paddle as you walk and reach out when you strike
+        for (const [part, side] of [["lArm", -1], ["rArm", 1]]) {
+          const bad = limbs && limbs[part] < 33;
+          const paddle = bad ? -2 : Math.sin(player.walkCycle + side) * 1.2 + (player.strikeTimer > 0 ? 4 : 0);
+          ctx.fillStyle = tint(part, "#63c24c");
+          ctx.beginPath();
+          ctx.ellipse(6 + paddle, side * (bad ? 8.8 : 7.5), 3.8, 2.2, side * (bad ? 1.2 : 0.5), 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         const grad = ctx.createLinearGradient(-10, -7, 12, 7);
         grad.addColorStop(0, "#75d95b");
         grad.addColorStop(1, "#9ef075");
-        ctx.fillStyle = grad;
+        ctx.fillStyle = tint("torso", grad);
         ctx.beginPath();
         ctx.ellipse(0, 0, 11, 7.2, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = "#a8f77e";
+        ctx.fillStyle = tint("head", "#a8f77e");
         ctx.beginPath();
         ctx.ellipse(11, 0, 6.5, 4.5, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -4192,9 +4208,11 @@
       function resetHurt() {
         Object.assign(HURT, {
           last: 0, gait: 0, limp: 0, hop: 0, winded: false, stumble: 0, adrenaline: 0, rush: false,
-          rest: 0, dripTimer: 0, drops: [], phantoms: [], phantomTimer: 2, beat: 0, puffs: [], note: "", noteTime: 0
+          rest: 0, daze: 0, dazeTimer: 5, coughTimer: 4, mx: 0, my: 0, scrapes: [], scrapeTimer: 0, lastHit: null, flash: 0, food: 0, dripTimer: 0, drops: [], phantoms: [], phantomTimer: 2, beat: 0, puffs: [], note: "", noteTime: 0
         });
+        HURT.limbs = { head: 100, torso: 100, lArm: 100, rArm: 100, lLeg: 100, rLeg: 100, tail: 100 };
         canvas.style.filter = "";
+        canvas.style.transform = "";
       }
       resetHurt();
 
@@ -4203,29 +4221,93 @@
       const fatigue = () => clamp((40 - player.stamina) / 40, 0, 1);
       const hurtNote = (text) => { HURT.note = text; HURT.noteTime = 1.4; };
 
-      // ---- actions get unreliable ----
+      // ---- limbs: each has its own health, damage and side effects ----
+      const LIMBS = {
+        head:  { name: "Head",      hp: 1.3,  wear: 1.2, effect: "dizzy and seeing things" },
+        torso: { name: "Ribs",      hp: 1.0,  wear: 1.3, effect: "short of breath, coughing" },
+        lArm:  { name: "Left arm",  hp: 0.8,  wear: 1.8, effect: "strikes may miss" },
+        rArm:  { name: "Right arm", hp: 0.8,  wear: 1.8, effect: "strikes may miss" },
+        lLeg:  { name: "Left leg",  hp: 0.9,  wear: 1.7, effect: "limping and veering" },
+        rLeg:  { name: "Right leg", hp: 0.9,  wear: 1.7, effect: "limping and veering" },
+        tail:  { name: "Tail",      hp: 0.75, wear: 1.5, effect: "skidding, slow turns" }
+      };
+      // 0 = healthy, 1 = useless
+      const sev = (part) => clamp((100 - HURT.limbs[part]) / 80, 0, 1);
+      const broken = (part) => HURT.limbs[part] < 33;
+
+      function pickLimb(source) {
+        const rel = angleDiff(player.facing, Math.atan2(source.y - player.y, source.x - player.x));
+        const side = rel > 0 ? "r" : "l";
+        let table;
+        if (source.species === "brachiosaurus") table = [["lLeg", 3], ["rLeg", 3], ["tail", 3], ["torso", 1]];
+        else if (Math.abs(rel) < 0.7) table = [["head", 4], ["lArm", 2], ["rArm", 2], ["torso", 2]];
+        else if (Math.abs(rel) > 2.4) table = [["tail", 5], ["lLeg", 2.5], ["rLeg", 2.5]];
+        else table = [[side + "Leg", 4], [side + "Arm", 2.5], ["torso", 3.5]];
+        let roll = Math.random() * table.reduce((sum, t) => sum + t[1], 0);
+        return (table.find((t) => (roll -= t[1]) <= 0) || table[0])[0];
+      }
+
+      const wholeDamage = damagePlayer;
+      damagePlayer = function (amount, source, reason) {
+        if (!player.alive || player.invulnTimer > 0) return;
+        const part = pickLimb(source);
+        const wasBroken = broken(part);
+        HURT.limbs[part] = Math.max(0, HURT.limbs[part] - amount * LIMBS[part].wear);
+        HURT.lastHit = part;
+        HURT.flash = 1;
+        hurtNote(`${LIMBS[part].name} ${broken(part) && !wasBroken ? "BROKEN" : "hurt"}: ${LIMBS[part].effect}`);
+        wholeDamage(Math.round(amount * LIMBS[part].hp), source, reason);
+      };
+
+      function healWorst(amount) {
+        const worst = Object.keys(LIMBS).sort((a, b) => HURT.limbs[a] - HURT.limbs[b])[0];
+        HURT.limbs[worst] = Math.min(100, HURT.limbs[worst] + amount);
+      }
+
+      // ---- actions depend on the limbs that do them ----
       const soundDash = tryDash;
       tryDash = function () {
         if (HURT.winded) return hurtNote("Too winded to dash");
-        const ready = player.dashCooldown <= 0 && player.stamina >= 26;
-        if (!ready) return;
-        if (player.hp < 30 && HURT.adrenaline <= 0 && Math.random() < 0.3) {
+        if (player.dashCooldown > 0 || player.stamina < 26) return;
+        const legs = Math.max(sev("lLeg"), sev("rLeg"));
+        if (HURT.adrenaline <= 0 && Math.random() < legs * 0.45) {
           player.stamina -= 14;
           player.dashCooldown = 0.6;
           HURT.stumble = 0.55;
           return hurtNote("Your leg buckles!");
         }
+        player.facing += (Math.random() - 0.5) * sev("tail") * 1.4; // can't steer without a tail
         soundDash();
-        player.dashCooldown *= 1 + pain() * 0.8;
-        player.stamina = Math.max(0, player.stamina - pain() * 10);
+        player.dashTimer *= 1 - legs * 0.4;
+        player.dashCooldown *= 1 + legs * 0.8;
       };
 
       const soundStrike = tryKnockStrike;
       tryKnockStrike = function (aim) {
         if (HURT.winded) return hurtNote("Too winded to strike");
-        const before = player.strikeCooldown;
+        const arms = (sev("lArm") + sev("rArm")) / 2;
+        const ready = player.strikeCooldown <= 0 && player.stamina >= 14;
+        if (ready && broken("lArm") && broken("rArm") && Math.random() < 0.45) {
+          player.strikeCooldown = 1;
+          return hurtNote("Your arms won't swing!");
+        }
+        if (ready) {
+          const rel = typeof aim === "number" ? angleDiff(player.facing, aim) : 0;
+          const part = Math.abs(rel) > 0.15 ? (rel > 0 ? "rArm" : "lArm") : (Math.random() < 0.5 ? "lArm" : "rArm");
+          if (Math.random() < sev(part) * 0.45) { // the swing happens, but hits nothing
+            player.stamina -= 14;
+            player.strikeCooldown = player.strikeMaxCooldown * (1.3 + arms);
+            player.strikeAngle = player.facing = typeof aim === "number" ? aim : player.facing;
+            player.strikeTimer = 0.18;
+            screenShake = Math.max(screenShake, 5);
+            return hurtNote(`${LIMBS[part].name} gives out!`);
+          }
+        }
         soundStrike(aim);
-        if (player.strikeCooldown > before) player.strikeCooldown *= 1 + pain() * 0.7;
+        if (ready && player.strikeCooldown > 0) {
+          player.strikeCooldown *= 1 + arms * 1.1;
+          player.stamina = Math.max(0, player.stamina - arms * 14);
+        }
       };
 
       // ---- the body ----
@@ -4248,30 +4330,39 @@
           hurtNote("Winded! Catch your breath");
         } else if (HURT.winded && player.stamina > 34) HURT.winded = false;
 
-        // hurt animals recover their breath slowly
+        HURT.flash = Math.max(0, HURT.flash - dt);
+        // sore ribs: slower recovery and a lower ceiling
+        const ribs = sev("torso");
         const gain = player.stamina - staminaBefore;
-        if (gain > 0 && gain < 2) player.stamina -= gain * p * 0.45;
+        if (gain > 0 && gain < 2) player.stamina -= gain * ribs * 0.5;
+        player.stamina = Math.min(player.stamina, 100 - ribs * 45);
+
+        // food mends the worst limb
+        if (player.foodCount > HURT.food) healWorst(30 * (player.foodCount - HURT.food));
+        HURT.food = player.foodCount;
 
         const dx = player.x - px;
         const dy = player.y - py;
         const moving = Math.hypot(dx, dy) > 0.4;
         const numb = HURT.adrenaline > 0;
-        HURT.limp = numb ? 0 : p;
+        const worstLeg = Math.max(sev("lLeg"), sev("rLeg"));
+        const bothLegs = Math.min(sev("lLeg"), sev("rLeg"));
+        HURT.limp = numb ? 0 : worstLeg;
 
-        if (moving) HURT.gait += dt * (8 + 3 * (1 - p));
+        if (moving) HURT.gait += dt * (11 - 3 * worstLeg);
         // one good leg: a fast push, then a slow, careful touch-down on the bad one
         const step = Math.sin(HURT.gait);
-        HURT.hop = moving ? Math.max(0, step) * 11 * HURT.limp : 0;
+        HURT.hop = moving ? Math.max(0, step) * 10 * HURT.limp : 0;
 
         if (moving && player.dashTimer <= 0) {
-          let speed = 1 - HURT.limp * (step > 0 ? 0.15 : 0.62);
+          let speed = 1 - HURT.limp * (step > 0 ? 0.12 : 0.55) - bothLegs * 0.3;
           if (HURT.winded) speed *= 0.68;
           if (HURT.stumble > 0) speed *= 0.2;
           if (numb) speed = 1.12;
           player.x = px + dx * speed;
           player.y = py + dy * speed;
 
-          const trip = (player.hp < 30 ? 0.16 : 0) + (HURT.winded ? 0.14 : 0);
+          const trip = worstLeg * 0.1 + sev("tail") * 0.18 + (HURT.winded ? 0.14 : 0);
           if (!numb && HURT.stumble <= 0 && Math.random() < trip * dt) {
             HURT.stumble = 0.45;
             screenShake = Math.max(screenShake, 6);
@@ -4279,8 +4370,16 @@
           }
         }
 
+        sideEffects(dt, px, py, moving, numb);
+
         // lie low in the ferns to lick your wounds (only gets you to 40 HP)
         HURT.rest = !moving && player.hidden && player.hp < 40 ? HURT.rest + dt : 0;
+        const injured = Object.keys(LIMBS).some((part) => HURT.limbs[part] < 60);
+        if (!moving && player.hidden && injured) {
+          for (const part in HURT.limbs) {
+            if (HURT.limbs[part] < 60) HURT.limbs[part] = Math.min(60, HURT.limbs[part] + 4 * dt);
+          }
+        }
         if (HURT.rest > 1.5) {
           player.hp = Math.min(40, player.hp + 2 * dt);
           if (HURT.noteTime <= 0) hurtNote("Licking your wounds...");
@@ -4288,7 +4387,8 @@
 
         // bleeding leaves a trail, and hunters can smell it
         HURT.dripTimer -= dt;
-        if (player.hp < 45 && HURT.dripTimer <= 0) {
+        const open = Object.keys(LIMBS).some((part) => broken(part));
+        if ((player.hp < 45 || open) && HURT.dripTimer <= 0) {
           HURT.dripTimer = moving ? 0.22 : 0.8;
           HURT.drops.push({ x: player.x + (Math.random() - 0.5) * 12, y: player.y + (Math.random() - 0.5) * 12,
             r: 1.5 + Math.random() * 2 + p, life: 14 });
@@ -4319,11 +4419,93 @@
         if (p > 0.5 && HURT.beat < before) playSound("heartbeat", player.x, player.y);
       }
 
+      // ---- what each injury does while you move ----
+      function sideEffects(dt, px, py, moving, numb) {
+        const head = sev("head");
+        const ribs = sev("torso");
+        const tail = sev("tail");
+        const running = moving && player.dashTimer <= 0;
+
+        // head: dizzy spells. The world tilts, your steps wander, you can't make sense of sounds
+        HURT.daze = Math.max(0, HURT.daze - dt);
+        HURT.dazeTimer -= dt;
+        if (head > 0.25 && HURT.dazeTimer <= 0) {
+          HURT.daze = 1.5 + head * 2;
+          HURT.dazeTimer = 11 - head * 5 + Math.random() * 3;
+          hurtNote("Your head is spinning...");
+        }
+
+        let dx = player.x - px;
+        let dy = player.y - py;
+        if (running && !numb) {
+          // legs: you drift toward the bad side
+          let turn = (sev("rLeg") - sev("lLeg")) * 0.45;
+          if (HURT.daze > 0) turn += Math.sin(elapsed * 3.1) * 0.9 * head;
+          const c = Math.cos(turn);
+          const n = Math.sin(turn);
+          [dx, dy] = [dx * c - dy * n, dx * n + dy * c];
+        }
+        // tail: nothing to counterbalance with, so you skid on turns and stops
+        const grip = 1 - Math.exp(-dt * (30 - tail * 26));
+        if (player.dashTimer <= 0 && tail > 0.1 && !numb) {
+          HURT.mx += (dx / dt - HURT.mx) * grip;
+          HURT.my += (dy / dt - HURT.my) * grip;
+          dx = HURT.mx * dt;
+          dy = HURT.my * dt;
+        } else {
+          HURT.mx = dx / dt;
+          HURT.my = dy / dt;
+        }
+        player.x = px + dx;
+        player.y = py + dy;
+        resolveEntityCollisions(player, player.radius);
+
+        // broken legs drag through the dirt
+        HURT.scrapeTimer -= dt;
+        if (moving && HURT.scrapeTimer <= 0) {
+          for (const [part, side] of [["lLeg", -1], ["rLeg", 1]]) {
+            if (!broken(part)) continue;
+            HURT.scrapeTimer = 0.07;
+            const a = player.facing + side * 2.1;
+            HURT.scrapes.push({ x: player.x + Math.cos(a) * 11, y: player.y + Math.sin(a) * 11, a: player.facing, life: 6 });
+          }
+        }
+        for (const m of HURT.scrapes) m.life -= dt;
+        HURT.scrapes = HURT.scrapes.filter((m) => m.life > 0).slice(-120);
+
+        // ribs: coughing fits that stop you and give you away, even in the ferns
+        HURT.coughTimer -= dt * (running ? 1.8 : 1);
+        if (ribs > 0.25 && HURT.coughTimer <= 0) {
+          HURT.coughTimer = 12 - ribs * 5 + Math.random() * 4;
+          HURT.stumble = 0.5;
+          player.stamina = Math.max(0, player.stamina - 10 * ribs);
+          screenShake = Math.max(screenShake, 7);
+          addCallout(player.x, player.y - 26, "*cough*", "255, 190, 170", 2);
+          playSound("cough", player.x, player.y);
+          for (const d of dinos) {
+            if (d.exhausted || dist(d.x, d.y, player.x, player.y) > 360) continue;
+            d.suspicion = Math.max(d.suspicion, 42);
+            d.lastKnownX = player.x;
+            d.lastKnownY = player.y;
+          }
+        }
+      }
+
+      // a dizzy head can't read sounds or hold a mental map
+      const clearCallout = addCallout;
+      addCallout = function (x, y, text, rgb, rings) {
+        clearCallout(x, y, HURT.daze > 0 && text !== "*cough*" ? "???" : text, rgb, rings);
+      };
+      const clearMinimap = drawMinimap;
+      drawMinimap = function () {
+        if (HURT.daze <= 0) clearMinimap();
+      };
+
       // ---- things that might not be there ----
       // Timing: eyes usually take about 200 ms to jump to something that appears off-centre.
       // Each shape pops in fast and is gone just as you go to look at it.
       function updatePhantoms(dt) {
-        const scare = Math.max(clamp((50 - player.hp) / 40, 0, 1), HURT.winded ? 0.45 : 0);
+        const scare = Math.max(clamp((50 - player.hp) / 40, 0, 1), sev("head"), HURT.winded ? 0.45 : 0);
         HURT.phantomTimer -= dt;
         if (scare > 0 && HURT.phantomTimer <= 0) {
           HURT.phantomTimer = 4.5 - scare * 3 + Math.random() * 3; // irregular, so you can't predict it
@@ -4381,11 +4563,20 @@
         ctx.restore();
       }
 
-      // ---- how you look ----
+      // ---- how you look: the original dino, moving like it's hurt ----
       const healthyDraw = drawPlayerDino;
       drawPlayerDino = function () {
         if (!player.alive) return;
         ctx.save();
+        ctx.strokeStyle = "#0d150e";
+        ctx.lineWidth = 2.5;
+        for (const m of HURT.scrapes) {
+          ctx.globalAlpha = Math.min(0.7, m.life / 3);
+          ctx.beginPath();
+          ctx.moveTo(m.x, m.y);
+          ctx.lineTo(m.x - Math.cos(m.a) * 7, m.y - Math.sin(m.a) * 7);
+          ctx.stroke();
+        }
         ctx.fillStyle = "#8d1f1a";
         for (const drop of HURT.drops) {
           ctx.globalAlpha = Math.min(0.8, drop.life / 5);
@@ -4393,11 +4584,6 @@
           ctx.arc(drop.x, drop.y, drop.r, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.globalAlpha = 0.35;
-        ctx.fillStyle = "#000";
-        ctx.beginPath();
-        ctx.ellipse(player.x, player.y + 6, 15 - HURT.hop * 0.4, 7 - HURT.hop * 0.2, 0, 0, Math.PI * 2);
-        ctx.fill();
         ctx.restore();
 
         const tired = HURT.winded ? 1 : fatigue();
@@ -4408,24 +4594,8 @@
         const low = HURT.rest > 1.5 || HURT.stumble > 0 ? 0.82 : 1;
         ctx.scale(low * (1 + HURT.hop * 0.012), low * breath);
         ctx.translate(-player.x, -player.y);
-        healthyDraw();
+        healthyDraw(HURT.limbs);
         ctx.restore();
-
-        // the injured leg, held up off the ground
-        if (HURT.limp > 0.2) {
-          ctx.save();
-          ctx.translate(player.x, player.y - HURT.hop);
-          ctx.rotate(player.facing);
-          ctx.strokeStyle = "#d9372b";
-          ctx.lineWidth = 2.5;
-          ctx.lineCap = "round";
-          ctx.beginPath();
-          ctx.moveTo(-3, 6);
-          ctx.lineTo(-9, 11);
-          ctx.lineTo(-13, 9);
-          ctx.stroke();
-          ctx.restore();
-        }
 
         ctx.save();
         for (const f of HURT.puffs) {
@@ -4439,12 +4609,14 @@
 
       // ---- how you see ----
       function drawHurtScreen() {
-        const p = pain();
+        const p = Math.max(pain(), sev("head") * 0.95); // a knock to the head blurs too
         const tired = HURT.winded ? 1 : fatigue();
         const grey = (p * 0.7).toFixed(1);
         const blur = (p > 0.6 ? (p - 0.6) * 2.5 : 0) + (HURT.winded ? 0.6 : 0);
         const filter = p > 0 || blur > 0 ? `grayscale(${grey}) blur(${blur.toFixed(1)}px)` : "";
         if (canvas.style.filter !== filter) canvas.style.filter = filter;
+        const spin = Math.min(1, HURT.daze) * sev("head");
+        canvas.style.transform = spin > 0 ? `rotate(${(Math.sin(elapsed * 2.2) * 2.5 * spin).toFixed(2)}deg) scale(${(1 + spin * 0.07).toFixed(3)})` : "";
 
         // double vision when badly hurt
         if (p > 0.65) {
@@ -4471,19 +4643,15 @@
 
         for (const g of HURT.phantoms) drawPhantom(g);
 
-        const states = [p > 0.7 ? "BADLY WOUNDED" : p > 0.1 ? "LIMPING" : "",
-          player.hp < 45 ? "BLEEDING" : "", HURT.winded ? "WINDED" : ""].filter(Boolean).join("  •  ");
-        ctx.save();
-        ctx.textAlign = "center";
-        ctx.font = "800 13px Inter, system-ui, sans-serif";
-        const y = height - (mobileSupport ? 165 : 26);
-        ctx.fillStyle = "#ff8a7a";
-        if (states) ctx.fillText(states, width / 2, y);
+        // just a short message when something happens; the dino shows the rest
         if (HURT.noteTime > 0) {
+          ctx.save();
+          ctx.textAlign = "center";
+          ctx.font = "800 13px Inter, system-ui, sans-serif";
           ctx.fillStyle = `rgba(255, 236, 200, ${Math.min(1, HURT.noteTime * 2)})`;
-          ctx.fillText(HURT.note, width / 2, y - 20);
+          ctx.fillText(HURT.note, width / 2, height - (mobileSupport ? 165 : 26));
+          ctx.restore();
         }
-        ctx.restore();
       }
 
       // ---- hook into the game loop ----
@@ -4495,7 +4663,9 @@
         const py = player.y;
         const hp = player.hp;
         const stamina = player.stamina;
+        const facing = player.facing;
         healthyUpdate(dt);
+        if (player.dashTimer <= 0) player.facing = facing + angleDiff(facing, player.facing) * (1 - sev("tail") * 0.8);
         updateHurt(dt, px, py, hp, stamina);
         HURT.last = elapsed;
       };
@@ -4504,7 +4674,7 @@
       render = function () {
         healthyRender();
         if (gameState === "playing") drawHurtScreen();
-        else if (canvas.style.filter) canvas.style.filter = "";
+        else if (canvas.style.filter || canvas.style.transform) canvas.style.filter = canvas.style.transform = "";
       };
       // =============== END INJURY & EXHAUSTION ===============
 
